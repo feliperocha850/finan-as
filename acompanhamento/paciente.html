@@ -61,22 +61,24 @@ li{padding:10px 0}
 </head>
 <body>
 <main id="app"><p class="muted">Carregando…</p></main>
-<script src="exames.js?v=202612081525"></script>
-<script src="diario.js?v=202612081525"></script>
-<script src="compras.js?v=202612081525"></script>
+<script src="exames.js?v=202612081531"></script>
+<script src="diario.js?v=202612081531"></script>
+<script src="compras.js?v=202612081531"></script>
 <script>
 const sb=supabase.createClient('https://pqhhqymvqijwqgdgudvk.supabase.co','sb_publishable_RIfo5kZ8ALjCOnBbjR83xg_FDp_p-NC',{auth:{persistSession:false}});
 const token=new URLSearchParams(location.search).get('t');
 const app=document.getElementById('app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const g=n=>`${(+n).toLocaleString('pt-BR',{maximumFractionDigits:0})} g`;
-let EX=null, D, view=new URLSearchParams(location.search).get('v')==='exames'?'exames':'plano', opt={}, days=7, checked={};
+let EX=null, MAT=[], D, view=new URLSearchParams(location.search).get('v')==='exames'?'exames':'plano', opt={}, days=7, checked={};
 const ckKey=()=>'compras:'+token;
 try{checked=JSON.parse(localStorage.getItem(ckKey())||'{}')}catch{}
 
 async function load(){
   if(!token) return fail();
-  const [{data,error},ex]=await Promise.all([sb.rpc('patient_get_plan',{p_token:token}),sb.rpc('patient_exam_requests',{p_token:token})]);
+  const [{data,error},ex,mt]=await Promise.all([sb.rpc('patient_get_plan',{p_token:token}),sb.rpc('patient_exam_requests',{p_token:token}),
+    sb.functions.invoke('diario',{body:{token,action:'materials'}}).catch(()=>({}))]);
+  MAT=mt?.data?.materials||[]; if(new URLSearchParams(location.search).get('v')==='materiais'&&MAT.length) view='materiais';
   if(error) return fail();
   EX=ex.data||null; if(view==='exames'&&!EX?.requests?.length) view='plano';
   D=data; draw();
@@ -107,6 +109,12 @@ function draw(){
          ${i.substitutes.length?`<div class="sub">${i.substitutes.map(s=>`<div><span>ou ${esc(s.food)}</span><span>${s.measure?esc(s.measure):g(s.grams)}</span></div>`).join('')}</div>`:''}</li>`).join('')}</ul>`:'<p class="empty">Sem alimentos nesta refeição.</p>'}
        ${m.notes?`<p class="obs" style="margin-top:8px">${esc(m.notes)}</p>`:''}</section>`}).join('')
       +(p.supplements.length?`<section class="meal"><h2>Suplementos</h2>${p.supplements.map(s=>`<div class="card"><b>${esc(s.name)}</b>${s.dose?` · ${esc(s.dose)}`:''}${s.timing?`<div class="obs">${esc(s.timing)}</div>`:''}${s.notes?`<div class="obs">${esc(s.notes)}</div>`:''}</div>`).join('')}</section>`:'');
+  }else if(view==='materiais'){
+    const gs={}; for(const m of MAT)(gs[m.category||'Outros'] ||= []).push(m);
+    body=Object.keys(gs).map(g=>`<section class="meal" style="padding:16px 0"><h2 style="font-size:22px">${esc(g)}</h2>${gs[g].map(m=>{
+      const vid=m.kind==='link'&&/youtu\.?be/i.test(m.url||''), lbl=vid?'Assistir':m.kind==='link'?'Abrir link':/pdf/i.test(m.mime||m.file_name||'')?'Abrir PDF':'Abrir';
+      return `<div class="card"><b>${esc(m.title)}</b>${m.description?`<div class="obs" style="white-space:pre-line">${esc(m.description)}</div>`:''}
+        ${m.url?`<a class="ot" style="display:inline-block;margin-top:10px;text-decoration:none" href="${esc(m.url)}" target="_blank" rel="noopener">${lbl}</a>`:'<div class="obs">Arquivo indisponível no momento.</div>'}</div>`}).join('')}</section>`).join('');
   }else if(view==='exames'){
     body=EX.requests.map((r,k)=>`<section class="meal"><div class="meal-h"><h2 style="font-size:22px">Pedido de ${new Date(r.requested_on+'T12:00').toLocaleDateString('pt-BR')}</h2></div>
       <ul>${r.exams.map(e=>`<li style="padding:4px 0">${esc(e)}</li>`).join('')}</ul>
@@ -128,7 +136,7 @@ function draw(){
   }
   app.innerHTML=`<header><span class="brand">Felipe Rocha Nutrição</span></header>
    <h1>Olá, ${esc(D.patient_first_name)}.</h1><p class="muted">${p?`${esc(p.name)}${p.starts_on?` · desde ${new Date(p.starts_on+'T12:00').toLocaleDateString('pt-BR')}`:''}`:''}</p>
-   <nav class="tabs"><button class="tab" data-v="plano" aria-current="${view==='plano'}">Plano alimentar</button><button class="tab" data-v="diario" aria-current="${view==='diario'}">Diário</button><button class="tab" data-v="compras" aria-current="${view==='compras'}">Lista de compras</button>${EX?.requests?.length?`<button class="tab" data-v="exames" aria-current="${view==='exames'}">Exames</button>`:''}<button class="tab" data-v="metas" aria-current="${view==='metas'}">Metas${goalsN?` (${goalsN})`:''}</button></nav>
+   <nav class="tabs"><button class="tab" data-v="plano" aria-current="${view==='plano'}">Plano alimentar</button><button class="tab" data-v="diario" aria-current="${view==='diario'}">Diário</button><button class="tab" data-v="compras" aria-current="${view==='compras'}">Lista de compras</button>${MAT.length?`<button class="tab" data-v="materiais" aria-current="${view==='materiais'}">Materiais</button>`:''}${EX?.requests?.length?`<button class="tab" data-v="exames" aria-current="${view==='exames'}">Exames</button>`:''}<button class="tab" data-v="metas" aria-current="${view==='metas'}">Metas${goalsN?` (${goalsN})`:''}</button></nav>
    ${body}<p class="foot">Dúvidas sobre o plano? Fale com o Felipe pelo WhatsApp.</p>`;
   app.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{view=b.dataset.v;draw()});
   if(view==='diario') DI?diaryDraw():diaryMount();
