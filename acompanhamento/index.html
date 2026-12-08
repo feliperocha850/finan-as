@@ -157,10 +157,13 @@ async function hoje(){
     q(sb.from('questionnaire_dispatches').select('*, patients(full_name,whatsapp,access_token)').eq('whatsapp_status','queued').in('status',['open','partial']).order('sent_at')),
     q(sb.from('v_review_queue').select('*')),
     q(sb.from('v_engagement').select('*').eq('at_risk',true))]);
+  const dnew=await q(sb.from('food_diary').select('patient_id, patients(full_name)').is('seen_at',null).limit(500));
+  const dby={}; for(const x of dnew){(dby[x.patient_id] ||= {name:x.patients.full_name,n:0}).n++}
   view().innerHTML=`<h1>Hoje</h1><p class="sub">${new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})}</p>
   <h2>Check-ins para enviar</h2><div class="list">${toSend.length?toSend.map(d=>`<div class="item"><div><div class="name" data-p="${d.patient_id}">${esc(d.patients.full_name)}</div><div class="meta">Prazo ${dth(d.due_at)}</div></div>
      <button class="btn gold" data-send="${d.id}">Enviar no WhatsApp</button></div>`).join(''):'<div class="empty">Nenhum check-in esperando envio.</div>'}</div>
   <h2>Para revisar</h2><div class="list">${review.length?review.map(r=>`<div class="item"><div><div class="name" data-p="${r.patient_id}" data-d="${r.dispatch_id}">${esc(r.full_name)}</div><div class="meta">${r.kind==='pre_consulta'?'Pré-consulta respondida':'Respondeu'} ${dth(r.answered_at)}</div></div><span class="score">${r.kind==='pre_consulta'?'':r.score??'—'}</span></div>`).join(''):'<div class="empty">Tudo revisado.</div>'}</div>
+  ${Object.keys(dby).length?`<h2>Diário alimentar</h2><div class="list">${Object.entries(dby).map(([pid,x])=>`<div class="item"><div><div class="name" data-p="${pid}">${esc(x.name)}</div><div class="meta">${x.n} ${x.n===1?'registro novo':'registros novos'} no diário</div></div></div>`).join('')}</div>`:''}
   <h2>Risco de abandono</h2><p class="meta" style="margin:-6px 0 12px">Perderam os dois últimos check-ins.</p><div class="list">${eng.length?eng.map(e=>`<div class="item"><div><div class="name" data-p="${e.patient_id}">${esc(e.full_name)}</div><div class="meta">Respondeu ${e.answered_pct??0}% · último em ${dt(e.last_answered_at)}</div></div>
      <a class="btn" target="_blank" rel="noopener" href="${waLink(e,`Oi, ${e.full_name.split(' ')[0]}! Senti sua falta nos últimos check-ins. Está tudo bem por aí? Me conta como está a rotina que a gente ajusta o que for preciso.`)}">Chamar no WhatsApp</a></div>`).join(''):'<div class="empty">Ninguém em risco agora.</div>'}</div>`;
   bindNames();
@@ -265,6 +268,7 @@ async function patientView(id,focusDispatch){
   </tbody></table>
   <div class="box" style="margin-top:16px"><h3>Revisão</h3>${sel.reviews?.length?`<p class="meta">Revisado em ${dth(sel.reviews[0].reviewed_at)}${sel.reviews[0].needs_plan_change?' · ajustar plano':''}</p><p>${esc(sel.reviews[0].note||'')}</p>`:
     `<textarea id="rn" placeholder="Anotação sobre este check-in (opcional)"></textarea><div class="row" style="margin-top:10px"><label class="row meta"><input type="checkbox" id="rc" style="width:auto"> Precisa ajustar o plano</label><span class="spacer"></span><button class="btn gold" id="rv">Marcar como revisado</button></div>`}</div>`:''}
+  <div id="diarySec"></div>
   <div id="anthroSec"></div>
   <div id="energySec"></div>
   <div id="planSec"></div>
@@ -273,7 +277,7 @@ async function patientView(id,focusDispatch){
      <div class="row">${['open','partial'].includes(d.status)?`<button class="btn ghost" data-copy="${d.id}">Copiar link</button>`:''}<span class="score">${d.score??''}</span></div></div>`).join(''):'<div class="empty">Nenhum check-in ainda.</div>'}</div>`;
 
   preSection(p,pre,qById,focusDispatch);
-  anthroSection(p); energySection(p); planSection(p);
+  diarySection(p); anthroSection(p); energySection(p); planSection(p);
   spre.onclick=async()=>{const qq=(await q(sb.from('questionnaires').select('id,default_window_hours').eq('kind','pre_consulta').eq('active',true).order('created_at').limit(1)))[0];
     if(!qq){toast('Crie um questionário de pré-consulta primeiro');return}
     const open=pre.find(d=>['open','partial'].includes(d.status)&&new Date(d.due_at)>new Date());
@@ -425,11 +429,12 @@ function questionForm(qq,qn){
 }
 
 </script>
-<script src="compras.js?v=202612081506"></script>
-<script src="fase2.js?v=202612081506"></script>
-<script src="gasto.js?v=202612081506"></script>
-<script src="antropo.js?v=202612081506"></script>
-<script src="receitas.js?v=202612081506"></script>
+<script src="compras.js?v=202612081522"></script>
+<script src="fase2.js?v=202612081522"></script>
+<script src="gasto.js?v=202612081522"></script>
+<script src="antropo.js?v=202612081522"></script>
+<script src="diario-painel.js?v=202612081522"></script>
+<script src="receitas.js?v=202612081522"></script>
 <script>start();</script>
 </body>
 </html>

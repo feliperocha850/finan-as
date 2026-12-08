@@ -44,12 +44,25 @@ li{padding:10px 0}
 .rec h3{font-size:14px;color:var(--gold2);margin:14px 0 4px;font-family:inherit}
 .rec .ing li{display:flex;justify-content:space-between;gap:12px;padding:4px 0;font-size:14.5px}
 .rec .prep{white-space:pre-line;color:#d9d2c2;font-size:14.5px;line-height:1.55}
+.dcard{margin-top:14px}.dcard b{font-size:16px}
+.wbar{height:8px;border-radius:99px;background:var(--line);margin:10px 0 2px;overflow:hidden}.wbar i{display:block;height:100%;background:var(--gold);border-radius:99px}
+.drow{display:flex;gap:10px;margin-top:10px}.dl{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);flex:1;margin-top:10px}.drow .dl{margin-top:0}
+.dl select,.dl input,.dl textarea{font:inherit;font-size:16px;color:var(--bone);background:#0e0d0a;border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;box-sizing:border-box}
+.dthumb{width:100%;max-height:240px;object-fit:cover;border-radius:12px;margin-top:10px}
+.dbtn{all:unset;box-sizing:border-box;display:block;width:100%;text-align:center;cursor:pointer;background:var(--gold);color:#1a1510;font-weight:700;padding:13px;border-radius:12px;margin-top:6px}.dbtn:disabled{opacity:.6}
+.dbtn:focus-visible,.ot:focus-visible,.dlink:focus-visible{outline:2px solid var(--gold2);outline-offset:2px}
+.err{color:#e58a7a;font-size:14px;min-height:0;margin:8px 0 0}
+.dentry{padding:12px 0;border-bottom:1px solid var(--line)}.dentry img{width:100%;max-height:320px;object-fit:cover;border-radius:12px;margin-top:8px}
+.coach{margin-top:8px;padding:10px 12px;border-left:2px solid var(--gold);background:var(--panel);border-radius:0 10px 10px 0;font-size:14.5px}
+.dlink{all:unset;cursor:pointer;color:var(--mute);font-size:13px;margin-top:6px;text-decoration:underline}
+.ot:disabled{opacity:.45;cursor:default}
 @media print{body{background:#fff;color:#111}.tabs,.otabs{display:none}.notes,.card{background:#fff;border-color:#ccc;color:#333}.qty,.brand{color:#8a6d2f}}
 </style>
 </head>
 <body>
 <main id="app"><p class="muted">Carregando…</p></main>
-<script src="compras.js?v=202612081506"></script>
+<script src="diario.js?v=202612081522"></script>
+<script src="compras.js?v=202612081522"></script>
 <script>
 const sb=supabase.createClient('https://pqhhqymvqijwqgdgudvk.supabase.co','sb_publishable_RIfo5kZ8ALjCOnBbjR83xg_FDp_p-NC',{auth:{persistSession:false}});
 const token=new URLSearchParams(location.search).get('t');
@@ -92,6 +105,8 @@ function draw(){
          ${i.substitutes.length?`<div class="sub">${i.substitutes.map(s=>`<div><span>ou ${esc(s.food)}</span><span>${s.measure?esc(s.measure):g(s.grams)}</span></div>`).join('')}</div>`:''}</li>`).join('')}</ul>`:'<p class="empty">Sem alimentos nesta refeição.</p>'}
        ${m.notes?`<p class="obs" style="margin-top:8px">${esc(m.notes)}</p>`:''}</section>`}).join('')
       +(p.supplements.length?`<section class="meal"><h2>Suplementos</h2>${p.supplements.map(s=>`<div class="card"><b>${esc(s.name)}</b>${s.dose?` · ${esc(s.dose)}`:''}${s.timing?`<div class="obs">${esc(s.timing)}</div>`:''}${s.notes?`<div class="obs">${esc(s.notes)}</div>`:''}</div>`).join('')}</section>`:'');
+  }else if(view==='diario'){
+    body='<div id="diaryBox"><p class="empty">Carregando…</p></div>';
   }else if(view==='compras'){
     if(!p) body='<p class="empty">A lista aparece quando seu plano for publicado.</p>';
     else{const list=shoppingList(p.meals,days);
@@ -105,9 +120,10 @@ function draw(){
   }
   app.innerHTML=`<header><span class="brand">Felipe Rocha Nutrição</span></header>
    <h1>Olá, ${esc(D.patient_first_name)}.</h1><p class="muted">${p?`${esc(p.name)}${p.starts_on?` · desde ${new Date(p.starts_on+'T12:00').toLocaleDateString('pt-BR')}`:''}`:''}</p>
-   <nav class="tabs"><button class="tab" data-v="plano" aria-current="${view==='plano'}">Plano alimentar</button><button class="tab" data-v="compras" aria-current="${view==='compras'}">Lista de compras</button><button class="tab" data-v="metas" aria-current="${view==='metas'}">Metas${goalsN?` (${goalsN})`:''}</button></nav>
+   <nav class="tabs"><button class="tab" data-v="plano" aria-current="${view==='plano'}">Plano alimentar</button><button class="tab" data-v="diario" aria-current="${view==='diario'}">Diário</button><button class="tab" data-v="compras" aria-current="${view==='compras'}">Lista de compras</button><button class="tab" data-v="metas" aria-current="${view==='metas'}">Metas${goalsN?` (${goalsN})`:''}</button></nav>
    ${body}<p class="foot">Dúvidas sobre o plano? Fale com o Felipe pelo WhatsApp.</p>`;
   app.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{view=b.dataset.v;draw()});
+  if(view==='diario') DI?diaryDraw():diaryMount();
   app.querySelectorAll('.ot[data-k]').forEach(b=>b.onclick=()=>{opt[b.dataset.k]=+b.dataset.o;draw()});
   app.querySelectorAll('.ot[data-d]').forEach(b=>b.onclick=()=>{days=+b.dataset.d;draw()});
   app.querySelectorAll('[data-ck]').forEach(c=>c.onchange=()=>{checked[c.dataset.ck]=c.checked;try{localStorage.setItem(ckKey(),JSON.stringify(checked))}catch{};draw()});
