@@ -125,7 +125,7 @@ function drawEditor(){
   <div class="row"><input id="pname" class="title-input" value="${esc(plan.name)}" aria-label="Nome do plano"><span class="spacer"></span>
    <span class="pill ${plan.status==='published'?'answered':''}">${isT?'Cardápio pronto':({draft:'Rascunho',published:'Publicado',archived:'Arquivado'})[plan.status]}</span></div>
   <div class="row" style="margin:14px 0 6px">${isT?'':`<button class="btn gold" id="pub">${plan.status==='published'?'Republicar alterações':'Publicar para o paciente'}</button>`}
-   <button class="btn" id="prt">Imprimir / PDF</button>${isT?'':'<button class="btn" id="svt">Salvar como cardápio pronto</button>'}<button class="btn ghost" id="addm">Adicionar refeição</button><button class="btn ghost" id="insm">Inserir refeição pronta</button><span class="spacer"></span><button class="btn ghost danger" id="delp">Excluir plano</button></div>
+   <button class="btn" id="prt">Imprimir / PDF</button><button class="btn" id="shp">Lista de compras</button>${isT?'':'<button class="btn" id="svt">Salvar como cardápio pronto</button>'}<button class="btn ghost" id="addm">Adicionar refeição</button><button class="btn ghost" id="insm">Inserir refeição pronta</button><span class="spacer"></span><button class="btn ghost danger" id="delp">Excluir plano</button></div>
   <div class="totals box"><div class="grid" style="grid-template-columns:repeat(4,1fr)">
    ${bar('Energia',total.kcal,tg.target_kcal,'kcal')}${bar('Proteína',total.p,tg.target_protein,'g')}${bar('Carboidrato',total.c,tg.target_carbs,'g')}${bar('Gordura',total.g,tg.target_fat,'g')}</div>
    <div class="row meta" style="margin-top:10px">Metas: <input class="tg" data-t="target_kcal" value="${tg.target_kcal??''}" placeholder="kcal"><input class="tg" data-t="target_protein" value="${tg.target_protein??''}" placeholder="P g"><input class="tg" data-t="target_carbs" value="${tg.target_carbs??''}" placeholder="C g"><input class="tg" data-t="target_fat" value="${tg.target_fat??''}" placeholder="G g">
@@ -145,7 +145,7 @@ function bindEditor(){
   view().querySelectorAll('.tg').forEach(i=>i.onchange=async()=>{const v=i.value.replace(',','.');await q(sb.from('meal_plans').update({[i.dataset.t]:v?+v:null}).eq('id',pid));reload()});
   if(window.pub) pub.onclick=async()=>{await q(sb.rpc('publish_meal_plan',{p_plan:pid}));toast('Plano publicado');
     const pat=plan.patients; if(confirmSend(pat)) window.open(waLink(pat,`Oi, ${pat.full_name.split(' ')[0]}! Seu plano alimentar ${plan.status==='published'?'foi atualizado':'está pronto'}: ${patientUrl(pat.access_token)}`),'_blank','noopener'); reload()};
-  prt.onclick=()=>printPlan();
+  prt.onclick=()=>printPlan(); shp.onclick=()=>shoppingDialog();
   if(window.svt) svt.onclick=async()=>{const n=prompt('Nome do cardápio pronto',plan.name.replace(/^Plano /,'Cardápio '));if(!n)return;await q(sb.rpc('copy_meal_plan',{p_plan:pid,p_patient:null,p_name:n}));toast('Salvo em Cardápios')};
   addm.onclick=async()=>{const pos=(PE.meals.at(-1)?.position||0)+1;await q(sb.from('plan_meals').insert({plan_id:pid,position:pos,name:'Nova refeição'}));reload()};
   insm.onclick=()=>insertSavedMeal(pid);
@@ -327,4 +327,21 @@ function foodForm(f){
     const row={name:d.name.trim(),kcal:n(d.kcal),protein:n(d.protein),carbs:n(d.carbs),fat:n(d.fat),fiber:n(d.fiber),sodium:n(d.sodium)};
     if(f) await q(sb.from('foods').update(row).eq('id',f.id)); else await q(sb.from('foods').insert({...row,source:'proprio'}));
     dlg.close();toast('Alimento salvo');alimentos()};
+}
+
+// ---------- Lista de compras (a partir do plano) ----------
+function shoppingDialog(days=7){
+  const {plan,meals,items,measures}=PE;
+  const unitG=fid=>{const m=measures.filter(x=>x.food_id===fid&&/^unidade/i.test(x.name)).sort((a,b)=>(b.name==='Unidade')-(a.name==='Unidade'))[0];return m?+m.grams:null};
+  const data=meals.map(m=>({items:items.filter(i=>i.meal_id===m.id).map(i=>({option_no:i.option_no,food_id:i.food_id,food:i.foods.name,category:i.foods.category,grams:i.grams,unit_g:unitG(i.food_id)}))}));
+  const list=shoppingList(data,days);
+  const pat=plan.patients;
+  dlg.innerHTML=`<form method="dialog" class="grid"><div class="row"><h2 style="margin:0">Lista de compras</h2><span class="spacer"></span>
+     ${[7,15,30].map(d=>`<button type="button" class="otab" data-d="${d}" aria-current="${d===days}">${d} dias</button>`).join('')}</div>
+   <p class="meta" style="margin:0">Soma as opções de cada refeição em partes iguais (sem as substituições). Itens "pronto" estão em peso preparado. O paciente também vê esta lista na área dele.</p>
+   <div style="max-height:55vh;overflow:auto">${list.length?list.map(sec=>`<h3 style="color:var(--gold);margin:14px 0 4px">${esc(sec.section)}</h3>${sec.items.map(i=>`<div class="row" style="padding:5px 0;border-bottom:1px solid var(--line)"><span>${esc(i.food)}${shopCooked(i.food)?' <span class="meta">(pronto)</span>':''}</span><span class="spacer"></span><b>${esc(shopQty(i))}</b></div>`).join('')}`).join(''):'<div class="empty">O plano ainda não tem alimentos.</div>'}</div>
+   <div class="row" style="justify-content:flex-end"><button type="button" class="btn" id="shc">Copiar texto</button>${pat?`<a class="btn" target="_blank" rel="noopener" href="${waLink(pat,shoppingText(list,days,'Sua lista de compras'))}">Enviar no WhatsApp</a>`:''}<button class="btn ghost">Fechar</button></div></form>`;
+  if(!dlg.open) dlg.showModal();
+  dlg.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>shoppingDialog(+b.dataset.d));
+  shc.onclick=()=>{navigator.clipboard.writeText(shoppingText(list,days,plan.name));toast('Lista copiada')};
 }

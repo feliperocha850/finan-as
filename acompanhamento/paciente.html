@@ -18,7 +18,7 @@ header{display:flex;justify-content:space-between;align-items:center;margin-bott
 h1{font:600 36px/1.1 "Cormorant Garamond",serif;margin-bottom:8px}
 h2{font:600 26px/1.2 "Cormorant Garamond",serif;margin:0}
 .muted{color:var(--mute)}
-.tabs{display:flex;gap:8px;margin:22px 0 8px;position:sticky;top:0;background:var(--ink);padding:10px 0;z-index:2}
+.tabs{display:flex;gap:8px;overflow-x:auto;margin:22px 0 8px;position:sticky;top:0;background:var(--ink);padding:10px 0;z-index:2}
 .tab{all:unset;cursor:pointer;padding:8px 16px;border-radius:999px;border:1px solid var(--line);font-weight:700;font-size:14px}
 .tab[aria-current=true]{background:var(--gold);color:#000;border-color:var(--gold)}
 .tab:focus-visible,.ot:focus-visible{outline:2px solid var(--gold2);outline-offset:2px}
@@ -44,13 +44,16 @@ li{padding:10px 0}
 </head>
 <body>
 <main id="app"><p class="muted">Carregando…</p></main>
+<script src="compras.js"></script>
 <script>
 const sb=supabase.createClient('https://pqhhqymvqijwqgdgudvk.supabase.co','sb_publishable_RIfo5kZ8ALjCOnBbjR83xg_FDp_p-NC',{auth:{persistSession:false}});
 const token=new URLSearchParams(location.search).get('t');
 const app=document.getElementById('app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const g=n=>`${(+n).toLocaleString('pt-BR',{maximumFractionDigits:0})} g`;
-let D, view='plano', opt={};
+let D, view='plano', opt={}, days=7, checked={};
+const ckKey=()=>'compras:'+token;
+try{checked=JSON.parse(localStorage.getItem(ckKey())||'{}')}catch{}
 
 async function load(){
   if(!token) return fail();
@@ -76,15 +79,26 @@ function draw(){
          ${i.substitutes.length?`<div class="sub">${i.substitutes.map(s=>`<div><span>ou ${esc(s.food)}</span><span>${s.measure?esc(s.measure):g(s.grams)}</span></div>`).join('')}</div>`:''}</li>`).join('')}</ul>`:'<p class="empty">Sem alimentos nesta refeição.</p>'}
        ${m.notes?`<p class="obs" style="margin-top:8px">${esc(m.notes)}</p>`:''}</section>`}).join('')
       +(p.supplements.length?`<section class="meal"><h2>Suplementos</h2>${p.supplements.map(s=>`<div class="card"><b>${esc(s.name)}</b>${s.dose?` · ${esc(s.dose)}`:''}${s.timing?`<div class="obs">${esc(s.timing)}</div>`:''}${s.notes?`<div class="obs">${esc(s.notes)}</div>`:''}</div>`).join('')}</section>`:'');
+  }else if(view==='compras'){
+    if(!p) body='<p class="empty">A lista aparece quando seu plano for publicado.</p>';
+    else{const list=shoppingList(p.meals,days);
+      body=`<div class="otabs" role="tablist" aria-label="Período">${[7,15,30].map(d=>`<button class="ot" data-d="${d}" aria-current="${days===d}">${d} dias</button>`).join('')}</div>
+       <p class="obs">Quantidades aproximadas para ${days} dias, somando as opções do plano em partes iguais. Substituições não entram. Itens marcados como "pronto" estão em peso já preparado (ex.: arroz cozido): na compra, o peso cru é menor.</p>`
+       +list.map(sec=>`<section class="meal" style="padding:14px 0"><h2 style="font-size:22px">${esc(sec.section)}</h2><ul>${sec.items.map(i=>{const id=esc(i.food);return `<li style="padding:8px 0"><label class="food" style="cursor:pointer;align-items:center">
+         <span style="display:flex;gap:10px;align-items:center"><input type="checkbox" data-ck="${id}" ${checked[i.food]?'checked':''} style="width:18px;height:18px;accent-color:#c9a45c"><span style="${checked[i.food]?'text-decoration:line-through;color:var(--mute)':''}">${esc(i.food)}${shopCooked(i.food)?' <span class="obs">(pronto)</span>':''}</span></span><span class="qty">${esc(shopQty(i))}</span></label></li>`}).join('')}</ul></section>`).join('')
+       +`<p style="margin-top:16px"><button class="ot" id="ckclr">Desmarcar tudo</button></p>`}
   }else{
     body=D.goals.length?D.goals.map(x=>`<div class="card goal ${x.status==='done'?'done':''}"><span class="dot" aria-hidden="true"></span><div><div class="tt">${esc(x.title)}</div>${x.details?`<div class="obs">${esc(x.details)}</div>`:''}${x.due_on?`<div class="obs">Até ${new Date(x.due_on+'T12:00').toLocaleDateString('pt-BR')}</div>`:''}${x.status==='done'?'<div class="obs">Concluída</div>':''}</div></div>`).join(''):'<p class="empty">Nenhuma meta por enquanto.</p>';
   }
   app.innerHTML=`<header><span class="brand">Felipe Rocha Nutrição</span></header>
    <h1>Olá, ${esc(D.patient_first_name)}.</h1><p class="muted">${p?`${esc(p.name)}${p.starts_on?` · desde ${new Date(p.starts_on+'T12:00').toLocaleDateString('pt-BR')}`:''}`:''}</p>
-   <nav class="tabs"><button class="tab" data-v="plano" aria-current="${view==='plano'}">Plano alimentar</button><button class="tab" data-v="metas" aria-current="${view==='metas'}">Metas${goalsN?` (${goalsN})`:''}</button></nav>
+   <nav class="tabs"><button class="tab" data-v="plano" aria-current="${view==='plano'}">Plano alimentar</button><button class="tab" data-v="compras" aria-current="${view==='compras'}">Lista de compras</button><button class="tab" data-v="metas" aria-current="${view==='metas'}">Metas${goalsN?` (${goalsN})`:''}</button></nav>
    ${body}<p class="foot">Dúvidas sobre o plano? Fale com o Felipe pelo WhatsApp.</p>`;
   app.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{view=b.dataset.v;draw()});
-  app.querySelectorAll('.ot').forEach(b=>b.onclick=()=>{opt[b.dataset.k]=+b.dataset.o;draw()});
+  app.querySelectorAll('.ot[data-k]').forEach(b=>b.onclick=()=>{opt[b.dataset.k]=+b.dataset.o;draw()});
+  app.querySelectorAll('.ot[data-d]').forEach(b=>b.onclick=()=>{days=+b.dataset.d;draw()});
+  app.querySelectorAll('[data-ck]').forEach(c=>c.onchange=()=>{checked[c.dataset.ck]=c.checked;try{localStorage.setItem(ckKey(),JSON.stringify(checked))}catch{};draw()});
+  const cc=document.getElementById('ckclr'); if(cc) cc.onclick=()=>{checked={};try{localStorage.removeItem(ckKey())}catch{};draw()};
 }
 load();
 </script>
