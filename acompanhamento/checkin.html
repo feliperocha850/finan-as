@@ -66,7 +66,7 @@ button:focus-visible{outline:2px solid var(--gold2);outline-offset:2px}
 </style>
 </head>
 <body>
-<main id="app"><p class="muted">Carregando seu check-in…</p></main>
+<main id="app"><p class="muted">Carregando…</p></main>
 <script>
 const SUPABASE_URL='https://pqhhqymvqijwqgdgudvk.supabase.co';
 const SUPABASE_KEY='sb_publishable_RIfo5kZ8ALjCOnBbjR83xg_FDp_p-NC';
@@ -75,6 +75,7 @@ const qs=new URLSearchParams(location.search);
 const token=qs.get('t'), dispatch=qs.get('d');
 const app=document.getElementById('app');
 let data, i=0, answers={};
+const PRE=()=>data?.questionnaire?.kind==='pre_consulta', SEND=()=>PRE()?'Enviar respostas':'Enviar check-in';
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const msg=e=>(e?.message||'Não foi possível salvar. Verifique sua internet e tente de novo.').replace(/^.*?: /,'');
@@ -95,7 +96,7 @@ async function load(){
   if(error) return fail('Este link não é válido.');
   data=d; answers=d.answers||{};
   if(d.status==='answered') return finished(true);
-  if(d.status==='lost'||new Date(d.due_at)<new Date()) return fail('O prazo deste check-in terminou.');
+  if(d.status==='lost'||new Date(d.due_at)<new Date()) return fail(PRE()?'O prazo deste questionário terminou.':'O prazo deste check-in terminou.');
   welcome();
 }
 
@@ -103,7 +104,7 @@ function welcome(){
   const first=data.questions.findIndex(q=>q.type!=='info'&&!answers[q.id]);
   const resume=first>0;
   shell(`<div class="body"><h1>Olá, ${esc(data.patient_first_name)}.</h1>
-   <p class="lead">${resume?'Você já começou este check-in. Suas respostas foram guardadas, é só continuar de onde parou.':`São ${data.questions.length} perguntas rápidas sobre a sua semana. Leva uns 3 minutos.`}</p>
+   <p class="lead">${resume?`Você já começou ${PRE()?'este questionário':'este check-in'}. Suas respostas foram guardadas, é só continuar de onde parou.`:PRE()?'Antes da nossa consulta, quero conhecer sua rotina, sua saúde e seus objetivos. Leva uns 15 minutos e você pode parar e continuar depois pelo mesmo link.':`São ${data.questions.length} perguntas rápidas sobre a sua semana. Leva uns 3 minutos.`}</p>
    <p class="muted">Prazo: ${esc(fmtDue(data.due_at))}.</p>
    ${data.needs_consent?`<div class="consent">Suas respostas ficam guardadas com segurança e são vistas apenas pelo Felipe Rocha, para acompanhar e ajustar o seu plano. Você pode pedir a exclusão dos seus dados a qualquer momento.</div>
    <label class="check"><input type="checkbox" id="ok"> Concordo com o uso dos meus dados para o meu acompanhamento nutricional.</label>`:''}
@@ -138,7 +139,7 @@ function question(){
   }
   const last=i===data.questions.length-1;
   shell(`<div class="body"><p class="q-title">${esc(q.title)}</p><h2 class="prompt${q.type==='info'?' info':''}">${esc(q.prompt)}</h2>${q.help_text?`<p class="help">${esc(q.help_text)}</p>`:''}${input}<p class="err" id="err"></p></div>
-   <nav>${i>0?'<button class="back" id="back">Voltar</button>':''}<button class="main" id="next">${last?'Enviar check-in':q.type==='info'?'Continuar':'Próxima'}</button></nav>`,i);
+   <nav>${i>0?'<button class="back" id="back">Voltar</button>':''}<button class="main" id="next">${last?SEND():q.type==='info'?'Continuar':'Próxima'}</button></nav>`,i);
 
   const err=document.getElementById('err');
   const save=async params=>{
@@ -170,7 +171,7 @@ function question(){
     if(!last){i++;question();return}
     btn.disabled=true; btn.textContent='Enviando…';
     const {error}=await sb.rpc('patient_submit',{p_token:token,p_dispatch:dispatch});
-    if(error){err.textContent=msg(error);btn.disabled=false;btn.textContent='Enviar check-in';
+    if(error){err.textContent=msg(error);btn.disabled=false;btn.textContent=SEND();
       const miss=data.questions.findIndex(x=>x.required&&!answers[x.id]); if(miss>-1&&miss!==i){i=miss;question();document.getElementById('err').textContent='Esta pergunta ficou sem resposta.'}
       return}
     finished(false);
@@ -183,8 +184,8 @@ async function finished(already){
   const r=await sb.rpc('patient_get_result',{p_token:token,p_dispatch:dispatch}); if(!r.error) res=r.data;
   const head=`<header><span class="brand">Felipe Rocha Nutrição</span></header>`;
   const planLink=`<p style="margin-top:18px"><a href="paciente.html?t=${encodeURIComponent(token)}" style="color:var(--gold2);font-weight:700">Ver meu plano alimentar e metas</a></p>`;
-  const top=`<div class="mark" aria-hidden="true">✓</div><h1>${already?'Este check-in já foi enviado.':`Check-in enviado, ${esc(data.patient_first_name)}.`}</h1>
-   <p class="lead">${already?'O próximo chega pelo WhatsApp.':'Obrigado. O Felipe vai analisar suas respostas e, se precisar de algum ajuste no plano, ele te chama.'}</p>`;
+  const top=`<div class="mark" aria-hidden="true">✓</div><h1>${PRE()?(already?'Este questionário já foi enviado.':`Respostas enviadas, ${esc(data.patient_first_name)}.`):(already?'Este check-in já foi enviado.':`Check-in enviado, ${esc(data.patient_first_name)}.`)}</h1>
+   <p class="lead">${PRE()?'Obrigado. Vou ler tudo com atenção antes da nossa consulta. Se tiver exames recentes, me mande pelo WhatsApp.':already?'O próximo chega pelo WhatsApp.':'Obrigado. O Felipe vai analisar suas respostas e, se precisar de algum ajuste no plano, ele te chama.'}</p>`;
   if(!res?.show_score||res.score==null){app.innerHTML=head+`<div class="done">${top}${planLink}</div>`;return}
   app.innerHTML=head+`<div class="done">${top}
    <div class="result"><span class="big">${Math.round(res.score)}</span><span>de 100 pontos nesta semana</span></div>

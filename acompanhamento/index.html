@@ -111,6 +111,8 @@ const digits=s=>String(s||'').replace(/\D/g,'');
 function phone(s){let d=digits(s); if(d.length<=11) d='55'+d; return '+'+d}
 const checkinUrl=(token,id)=>new URL(`checkin.html?t=${token}&d=${id}`,location.href).href;
 function waLink(p,text){return `https://wa.me/${digits(p.whatsapp)}?text=${encodeURIComponent(text)}`}
+function preMsg(p,d){const first=p.full_name.split(' ')[0];
+  return `Oi, ${first}! Antes da nossa consulta, preciso conhecer melhor sua rotina, sua saúde e seus objetivos. Responda por aqui: ${checkinUrl(p.access_token,d.id)}\n\nLeva uns 15 minutos e dá para parar e continuar depois pelo mesmo link. Pode responder até ${dth(d.due_at)}.`}
 function checkinMsg(p,d){const first=p.full_name.split(' ')[0];
   return `Oi, ${first}! Seu check-in da semana está aqui: ${checkinUrl(p.access_token,d.id)}\n\nLeva uns 3 minutos. Você pode responder até ${dth(d.due_at)}.`}
 async function q(promise){const {data,error}=await promise; if(error){toast(error.message);throw error} return data}
@@ -158,7 +160,7 @@ async function hoje(){
   view().innerHTML=`<h1>Hoje</h1><p class="sub">${new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})}</p>
   <h2>Check-ins para enviar</h2><div class="list">${toSend.length?toSend.map(d=>`<div class="item"><div><div class="name" data-p="${d.patient_id}">${esc(d.patients.full_name)}</div><div class="meta">Prazo ${dth(d.due_at)}</div></div>
      <button class="btn gold" data-send="${d.id}">Enviar no WhatsApp</button></div>`).join(''):'<div class="empty">Nenhum check-in esperando envio.</div>'}</div>
-  <h2>Para revisar</h2><div class="list">${review.length?review.map(r=>`<div class="item"><div><div class="name" data-p="${r.patient_id}" data-d="${r.dispatch_id}">${esc(r.full_name)}</div><div class="meta">Respondeu ${dth(r.answered_at)}</div></div><span class="score">${r.score??'—'}</span></div>`).join(''):'<div class="empty">Tudo revisado.</div>'}</div>
+  <h2>Para revisar</h2><div class="list">${review.length?review.map(r=>`<div class="item"><div><div class="name" data-p="${r.patient_id}" data-d="${r.dispatch_id}">${esc(r.full_name)}</div><div class="meta">${r.kind==='pre_consulta'?'Pré-consulta respondida':'Respondeu'} ${dth(r.answered_at)}</div></div><span class="score">${r.kind==='pre_consulta'?'':r.score??'—'}</span></div>`).join(''):'<div class="empty">Tudo revisado.</div>'}</div>
   <h2>Risco de abandono</h2><p class="meta" style="margin:-6px 0 12px">Perderam os dois últimos check-ins.</p><div class="list">${eng.length?eng.map(e=>`<div class="item"><div><div class="name" data-p="${e.patient_id}">${esc(e.full_name)}</div><div class="meta">Respondeu ${e.answered_pct??0}% · último em ${dt(e.last_answered_at)}</div></div>
      <a class="btn" target="_blank" rel="noopener" href="${waLink(e,`Oi, ${e.full_name.split(' ')[0]}! Senti sua falta nos últimos check-ins. Está tudo bem por aí? Me conta como está a rotina que a gente ajusta o que for preciso.`)}">Chamar no WhatsApp</a></div>`).join(''):'<div class="empty">Ninguém em risco agora.</div>'}</div>`;
   bindNames();
@@ -222,10 +224,10 @@ async function patientForm(p){
 let charts=[];
 async function patientView(id,focusDispatch){
   charts.forEach(c=>c.destroy()); charts=[];
-  const [p,assign,disp,svc,services,eng]=await Promise.all([
+  let [p,assign,disp,svc,services,eng]=await Promise.all([
     q(sb.from('patients').select('*').eq('id',id).single()),
     q(sb.from('patient_questionnaires').select('*, questionnaires(name)').eq('patient_id',id)),
-    q(sb.from('questionnaire_dispatches').select('*, questionnaire_answers(*), reviews(*)').eq('patient_id',id).order('sent_at',{ascending:false})),
+    q(sb.from('questionnaire_dispatches').select('*, questionnaires(kind,name), questionnaire_answers(*), reviews(*)').eq('patient_id',id).order('sent_at',{ascending:false})),
     q(sb.from('patient_services').select('*, services(name)').eq('patient_id',id).order('ends_on',{ascending:false})),
     q(sb.from('services').select('*').eq('active',true).order('name')),
     q(sb.from('v_engagement').select('*').eq('patient_id',id).maybeSingle())]);
@@ -233,6 +235,7 @@ async function patientView(id,focusDispatch){
   const questions=qids.length?await q(sb.from('questionnaire_questions').select('*').in('questionnaire_id',qids).order('position')):[];
   const qById=Object.fromEntries(questions.map(x=>[x.id,x]));
   disp.forEach(d=>{d.reviews=d.reviews?(Array.isArray(d.reviews)?d.reviews:[d.reviews]):[]});
+  const pre=disp.filter(d=>d.questionnaires?.kind==='pre_consulta'); disp=disp.filter(d=>d.questionnaires?.kind!=='pre_consulta');
   const answered=disp.filter(d=>d.status==='answered').reverse(); // antigo → recente
   const a=assign[0];
   const sel=disp.find(d=>d.id===focusDispatch)||disp.find(d=>d.status==='answered');
@@ -244,7 +247,8 @@ async function patientView(id,focusDispatch){
   const svcNow=svc[0];
   view().innerHTML=`<span class="back" id="bk">← Pacientes</span>
   <div class="row"><div><h1>${esc(p.full_name)}</h1><p class="sub">${esc(p.whatsapp)}${p.status==='inactive'?' · inativo':''}${svcNow?` · ${esc(svcNow.services.name)} até ${new Date(svcNow.ends_on+'T12:00').toLocaleDateString('pt-BR')}`:''}</p></div><span class="spacer"></span>
-   <button class="btn" id="ed">Editar</button><button class="btn" id="st">${p.status==='active'?'Marcar inativo':'Reativar'}</button><button class="btn gold" id="sn">Enviar check-in agora</button></div>
+   <button class="btn" id="ed">Editar</button><button class="btn" id="st">${p.status==='active'?'Marcar inativo':'Reativar'}</button><button class="btn" id="spre">${pre.length?'Reenviar pré-consulta':'Enviar pré-consulta'}</button><button class="btn gold" id="sn">Enviar check-in agora</button></div>
+  <div id="preSec"></div>
   <div class="grid">
    <div class="box"><h3>Engajamento</h3><div class="score" style="text-align:left">${eng?.answered_pct??'—'}${eng?.answered_pct!=null?'%':''}</div><div class="meta">respondidos · sequência de ${eng?.streak??0}${eng?.at_risk?' · <span class="risk">risco de abandono</span>':''}</div></div>
    <div class="box"><h3>Check-in</h3>${a?`<div class="meta">${esc(a.questionnaires.name)}</div>
@@ -268,7 +272,13 @@ async function patientView(id,focusDispatch){
      <div class="meta">${d.status==='answered'?`Respondido ${dth(d.answered_at)}`:`Prazo ${dth(d.due_at)}`}${d.whatsapp_status==='queued'?' · aguardando envio':''}</div></div>
      <div class="row">${['open','partial'].includes(d.status)?`<button class="btn ghost" data-copy="${d.id}">Copiar link</button>`:''}<span class="score">${d.score??''}</span></div></div>`).join(''):'<div class="empty">Nenhum check-in ainda.</div>'}</div>`;
 
+  preSection(p,pre,qById,focusDispatch);
   anthroSection(p); energySection(p); planSection(p);
+  spre.onclick=async()=>{const qq=(await q(sb.from('questionnaires').select('id,default_window_hours').eq('kind','pre_consulta').eq('active',true).order('created_at').limit(1)))[0];
+    if(!qq){toast('Crie um questionário de pré-consulta primeiro');return}
+    const open=pre.find(d=>['open','partial'].includes(d.status)&&new Date(d.due_at)>new Date());
+    const d=open||await q(sb.from('questionnaire_dispatches').insert({patient_id:id,questionnaire_id:qq.id,due_at:new Date(Date.now()+(qq.default_window_hours||168)*36e5).toISOString(),whatsapp_status:'sent'}).select().single());
+    window.open(waLink(p,preMsg(p,d)),'_blank','noopener'); patientView(id)};
   bk.onclick=()=>{tab='pacientes';render()};
   ed.onclick=()=>patientForm(p);
   st.onclick=async()=>{await q(sb.from('patients').update({status:p.status==='active'?'inactive':'active'}).eq('id',id)); if(a&&p.status==='active') await q(sb.from('patient_questionnaires').update({active:false}).eq('id',a.id)); toast(p.status==='active'?'Paciente marcado como inativo':'Paciente reativado'); patientView(id)};
@@ -296,6 +306,25 @@ async function patientView(id,focusDispatch){
   }
 }
 
+function preSection(p,pre,qById,focus){
+  const box=document.getElementById('preSec'); if(!pre.length){box.innerHTML='';return}
+  const d=pre.find(x=>x.id===focus)||pre.find(x=>x.status==='answered')||pre[0];
+  const qs=Object.values(qById).filter(x=>x.questionnaire_id===d.questionnaire_id).sort((a,b)=>a.position-b.position);
+  const ans=qq=>{const x=d.questionnaire_answers.find(y=>y.question_id===qq.id); if(!x) return null;
+    if(qq.type==='single_choice') return qq.options[x.option_index]?.label; if(qq.type==='text') return x.value_text;
+    return `${(+x.value_number).toLocaleString('pt-BR')}${qq.unit?' '+qq.unit:''}`};
+  const answered=d.status==='answered', rv=d.reviews?.[0];
+  let body='';
+  if(answered){
+    body=qs.map(qq=>qq.type==='info'?`<h3 style="margin:18px 0 6px;color:var(--gold)">${esc(qq.title)}</h3>`
+      :`<div style="padding:7px 0;border-bottom:1px solid var(--line)"><div class="meta">${esc(qq.title)}</div><div style="white-space:pre-line">${esc(ans(qq)??'—')}</div></div>`).join('')
+     +`<div class="row" style="margin-top:14px">${rv?`<span class="meta">Lida em ${dth(rv.reviewed_at)}</span>`:`<span class="spacer"></span><button class="btn gold" id="prv">Marcar como lida</button>`}</div>`;
+  }else body=`<p class="meta">${STATUS[d.status]||d.status} · enviada ${dth(d.sent_at)} · prazo ${dth(d.due_at)}${d.questionnaire_answers.length?` · ${d.questionnaire_answers.length} respostas salvas até agora`:''}</p>
+     <button class="btn ghost" id="pcp">Copiar link</button>`;
+  box.innerHTML=`<h2>Pré-consulta${answered?` · respondida ${dt(d.answered_at)}`:''}</h2><details class="box" ${answered&&!rv?'open':''}><summary style="cursor:pointer;font-weight:700">${answered?'Ver respostas':'Aguardando respostas'}</summary><div style="margin-top:10px">${body}</div></details>`;
+  const c=document.getElementById('pcp'); if(c) c.onclick=()=>{navigator.clipboard.writeText(checkinUrl(p.access_token,d.id));toast('Link copiado')};
+  const r=document.getElementById('prv'); if(r) r.onclick=async()=>{await q(sb.from('reviews').insert({dispatch_id:d.id}));toast('Pré-consulta marcada como lida');patientView(p.id)};
+}
 async function assignForm(p){
   const qs=await q(sb.from('questionnaires').select('id,name,default_window_hours').eq('active',true).eq('kind','checkin'));
   dlg.innerHTML=`<form method="dialog" id="af" class="grid"><h2 style="margin:0">Configurar check-in</h2>
@@ -396,11 +425,11 @@ function questionForm(qq,qn){
 }
 
 </script>
-<script src="compras.js?v=202612081501"></script>
-<script src="fase2.js?v=202612081501"></script>
-<script src="gasto.js?v=202612081501"></script>
-<script src="antropo.js?v=202612081501"></script>
-<script src="receitas.js?v=202612081501"></script>
+<script src="compras.js?v=202612081506"></script>
+<script src="fase2.js?v=202612081506"></script>
+<script src="gasto.js?v=202612081506"></script>
+<script src="antropo.js?v=202612081506"></script>
+<script src="receitas.js?v=202612081506"></script>
 <script>start();</script>
 </body>
 </html>
