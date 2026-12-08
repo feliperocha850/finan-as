@@ -10,16 +10,21 @@ const MEALS_DEFAULT=[['Café da manhã','07:00'],['Lanche da manhã','10:00'],['
 const patientUrl=(token)=>new URL(`paciente.html?t=${token}`,location.href).href;
 
 // ---------- Busca de alimentos (componente) ----------
+const SRC_LBL={taco:'TACO',ibge:'IBGE',proprio:'Meu'};
+let FOOD_SRC=(()=>{try{return localStorage.getItem('foodSrc')||''}catch{return ''}})();
 function foodPicker(onPick,placeholder='Buscar alimento (ex.: arroz, frango, banana)'){
   const wrap=document.createElement('div'); wrap.className='picker';
-  wrap.innerHTML=`<input placeholder="${placeholder}" autocomplete="off"><div class="pk-list" hidden></div>`;
-  const inp=wrap.querySelector('input'), list=wrap.querySelector('.pk-list'); let t, res=[];
-  inp.oninput=()=>{clearTimeout(t); const v=inp.value.trim(); if(v.length<2){list.hidden=true;return}
-    t=setTimeout(async()=>{const {data}=await sb.rpc('search_foods',{p_q:v,p_limit:25}); res=data||[];
-      list.innerHTML=res.length?res.map((f,k)=>`<button type="button" data-k="${k}"><span>${esc(f.name)}${f.owner_id?' <em>próprio</em>':''}</span><small>${fmt(f.kcal)} kcal · P ${fmt(f.protein,1)} · C ${fmt(f.carbs,1)} · G ${fmt(f.fat,1)} /100 g</small></button>`).join(''):'<p class="meta" style="padding:10px">Nada encontrado. Cadastre em Alimentos.</p>';
+  wrap.innerHTML=`<div class="row" style="gap:6px;flex-wrap:nowrap"><input placeholder="${placeholder}" autocomplete="off" style="flex:1">
+    <select class="pk-src" aria-label="Tabela" style="width:auto">${[['','Todas as tabelas'],['taco','TACO'],['ibge','IBGE (POF)'],['proprio','Meus alimentos']].map(([v,l])=>`<option value="${v}" ${v===FOOD_SRC?'selected':''}>${l}</option>`).join('')}</select></div><div class="pk-list" hidden></div>`;
+  const inp=wrap.querySelector('input'), list=wrap.querySelector('.pk-list'), src=wrap.querySelector('.pk-src'); let t, res=[];
+  const run=()=>{clearTimeout(t); const v=inp.value.trim(); if(v.length<2){list.hidden=true;return}
+    t=setTimeout(async()=>{const {data}=await sb.rpc('search_foods',{p_q:v,p_limit:30,p_source:src.value||null}); res=data||[];
+      list.innerHTML=res.length?res.map((f,k)=>`<button type="button" data-k="${k}"><span>${esc(f.name)} <em>${SRC_LBL[f.source]||''}</em></span><small>${fmt(f.kcal)} kcal · P ${fmt(f.protein,1)} · C ${fmt(f.carbs,1)} · G ${fmt(f.fat,1)} /100 g</small></button>`).join(''):'<p class="meta" style="padding:10px">Nada encontrado. Tente outra tabela ou cadastre em Alimentos.</p>';
       list.hidden=false;
       list.querySelectorAll('button').forEach(b=>b.onclick=()=>{list.hidden=true;inp.value='';onPick(res[+b.dataset.k])});
     },220)};
+  inp.oninput=run;
+  src.onchange=()=>{FOOD_SRC=src.value; try{localStorage.setItem('foodSrc',FOOD_SRC)}catch{} run()};
   inp.onkeydown=e=>{if(e.key==='Escape')list.hidden=true};
   return wrap;
 }
@@ -160,7 +165,8 @@ function bindEditor(){
     const add=sec.querySelector('.addfood');
     add.append(foodPicker(async f=>{const opt=+add.dataset.o;const pos=PE.items.filter(i=>i.meal_id===mid&&i.option_no===opt).length+1;
       const g=f.kcal>250?30:100;
-      await q(sb.from('plan_items').insert({meal_id:mid,option_no:opt,position:pos,food_id:f.id,grams:g}));PE.opt[mid]=opt;reload()},'Adicionar alimento nesta opção'));
+      const ni=await q(sb.from('plan_items').insert({meal_id:mid,option_no:opt,position:pos,food_id:f.id,grams:g}).select('id').single());PE.opt[mid]=opt;
+      await planEditor(pid); const it=PE.items.find(i=>i.id===ni.id); if(it) qtyDialog(it,'plan_items')},'Adicionar alimento nesta opção'));
   });
   view().querySelectorAll('[data-rmi]').forEach(b=>b.onclick=async()=>{await q(sb.from('plan_items').delete().eq('id',b.dataset.rmi));reload()});
   view().querySelectorAll('[data-rmsub]').forEach(b=>b.onclick=async()=>{await q(sb.from('plan_item_substitutes').delete().eq('id',b.dataset.rmsub));reload()});
@@ -184,13 +190,22 @@ function qtyDialog(it,table){
    <div class="row"><label class="f" style="flex:1">Quantidade<input name="qty" inputmode="decimal" value="${it.measure_id?fmt(it.measure_qty,2):fmt(it.grams)}"></label>
    <label class="f" style="flex:2">Unidade<select name="unit"><option value="">gramas (g)</option>${ms.map(m=>`<option value="${m.id}" ${m.id===it.measure_id?'selected':''}>${esc(m.name)} (${fmt(m.grams,1)} g)</option>`).join('')}<option value="__new">+ nova medida caseira…</option></select></label></div>
    <div class="row" id="nm" hidden><input name="mname" placeholder="Nome (ex.: colher de sopa cheia)" style="flex:2"><input name="mgrams" inputmode="decimal" placeholder="g por unidade" style="flex:1"></div>
+   <div id="sugg"></div>
    <p class="meta" id="qprev"></p>
    <div class="row" style="justify-content:flex-end"><button class="btn ghost" value="cancel" formnovalidate>Cancelar</button><button class="btn gold" value="ok">Salvar quantidade</button></div></form>`;
   dlg.showModal();
   const fm=qd, sel=fm.unit, prev=()=>{const qn=+fm.qty.value.replace(',','.')||0; let g=qn;
     if(sel.value==='__new') g=qn*(+fm.mgrams.value.replace(',','.')||0); else if(sel.value) g=qn*measureOf(sel.value).grams;
     const n=nutr(f,g); qprev.textContent=`${fmt(g)} g · ${fmt(n.kcal)} kcal · P ${fmt(n.p,1)} · C ${fmt(n.c,1)} · G ${fmt(n.g,1)}`; return g};
-  sel.onchange=()=>{nm.hidden=sel.value!=='__new';prev()}; fm.qty.oninput=prev; fm.mgrams.oninput=prev; prev();
+  let lastG=it.grams;
+  sel.onchange=()=>{nm.hidden=sel.value!=='__new';
+    if(sel.value==='') fm.qty.value=fmt(lastG); else if(sel.value!=='__new'){const mg=measureOf(sel.value).grams; fm.qty.value=String(Math.max(0.5,Math.round(lastG/mg*2)/2)).replace('.',',')} else fm.qty.value='1';
+    prev()};
+  fm.qty.oninput=()=>{lastG=prev()}; fm.mgrams.oninput=prev; prev();
+  if(!ms.length) sb.rpc('suggest_measures',{p_food:it.food_id}).then(({data})=>{ if(!data?.length||!dlg.open) return;
+    sugg.innerHTML=`<div class="box" style="padding:12px 14px"><div class="meta" style="margin-bottom:6px">Este alimento não tem medidas caseiras na tabela. Medidas de alimentos parecidos do IBGE (toque para usar):</div>
+      ${data.map(s=>`<div style="margin:6px 0"><b style="font-size:13px">${esc(s.food)}</b><div class="subs">${s.measures.map(m=>`<button type="button" class="chip" data-mn="${esc(m.name)}" data-mg="${m.grams}" style="cursor:pointer;padding-right:10px">${esc(m.name)} · ${fmt(m.grams,1)} g</button>`).join('')}</div></div>`).join('')}</div>`;
+    sugg.querySelectorAll('[data-mn]').forEach(b=>b.onclick=()=>{sel.value='__new';nm.hidden=false;fm.mname.value=b.dataset.mn;fm.mgrams.value=String(b.dataset.mg).replace('.',',');if(!fm.qty.value||+fm.qty.value.replace(',','.')>20)fm.qty.value='1';prev()})});
   fm.onsubmit=async e=>{if(e.submitter?.value!=='ok')return;e.preventDefault();
     const qn=+fm.qty.value.replace(',','.'); if(!(qn>0)){toast('Informe uma quantidade');return}
     let mid=sel.value||null;
@@ -210,17 +225,23 @@ function subDialog(it){
    <div id="sp"></div><div id="sres"></div>
    <div class="row" style="justify-content:flex-end"><button class="btn ghost" value="cancel" formnovalidate>Fechar</button></div></form>`;
   dlg.showModal();
-  let picked=null;
+  let picked=null, pms=[];
   const calc=()=>{if(!picked) return; const by=sd.by.value; const per=nutr(picked,100)[by];
-    let g=per>0?base[by]/per*100:it.grams; g=Math.max(5,Math.round(g/5)*5); const n=nutr(picked,g);
-    sres.innerHTML=`<div class="box" style="margin-top:8px"><b>${esc(picked.name)}</b><div class="row" style="margin-top:8px"><label class="f" style="flex:1">Gramas<input id="sg" inputmode="decimal" value="${g}"></label><span class="meta" id="sn" style="flex:2">${fmt(n.kcal)} kcal · P ${fmt(n.p,1)} · C ${fmt(n.c,1)} · G ${fmt(n.g,1)}</span></div>
+    const gEq=per>0?base[by]/per*100:it.grams; const g=Math.max(5,Math.round(gEq/5)*5);
+    sres.innerHTML=`<div class="box" style="margin-top:8px"><b>${esc(picked.name)}</b> <span class="meta">equivalente: ${fmt(gEq)} g</span>
+      <div class="row" style="margin-top:8px"><label class="f" style="flex:1">Quantidade<input id="sq" inputmode="decimal" value="${g}"></label>
+      <label class="f" style="flex:2">Unidade<select id="su"><option value="">gramas (g)</option>${pms.map(m=>`<option value="${m.id}">${esc(m.name)} (${fmt(m.grams,1)} g)</option>`).join('')}</select></label></div>
+      <p class="meta" id="sn"></p>
      <div class="row" style="justify-content:flex-end;margin-top:10px"><button type="button" class="btn gold" id="sok">Adicionar substituição</button></div></div>`;
-    sg.oninput=()=>{const x=nutr(picked,+sg.value.replace(',','.')||0);sn.textContent=`${fmt(x.kcal)} kcal · P ${fmt(x.p,1)} · C ${fmt(x.c,1)} · G ${fmt(x.g,1)}`};
-    sok.onclick=async()=>{const gg=+sg.value.replace(',','.');if(!(gg>0))return;
-      await q(sb.from('plan_item_substitutes').insert({item_id:it.id,position:PE.subs.filter(s=>s.item_id===it.id).length+1,food_id:picked.id,grams:gg}));
+    const grams=()=>{const qn=+sq.value.replace(',','.')||0; const m=pms.find(x=>x.id===su.value); return m?qn*m.grams:qn};
+    const upd=()=>{const gg=grams(), x=nutr(picked,gg);sn.textContent=`${fmt(gg)} g · ${fmt(x.kcal)} kcal · P ${fmt(x.p,1)} · C ${fmt(x.c,1)} · G ${fmt(x.g,1)}`};
+    su.onchange=()=>{const m=pms.find(x=>x.id===su.value); sq.value=m?String(Math.max(0.5,Math.round(gEq/m.grams*2)/2)).replace('.',','):String(g); upd()};
+    sq.oninput=upd; upd();
+    sok.onclick=async()=>{const gg=R(grams(),1);if(!(gg>0))return; const m=pms.find(x=>x.id===su.value);
+      await q(sb.from('plan_item_substitutes').insert({item_id:it.id,position:PE.subs.filter(s=>s.item_id===it.id).length+1,food_id:picked.id,grams:gg,measure_id:m?.id||null,measure_qty:m?+sq.value.replace(',','.'):null}));
       toast('Substituição adicionada'); dlg.close(); planEditor(PE.plan.id)}};
   sd.by.onchange=calc;
-  sp.append(foodPicker(f=>{picked=f;calc()},'Buscar o alimento substituto'));
+  sp.append(foodPicker(async f=>{picked=f; pms=await q(sb.from('food_measures').select('*').eq('food_id',f.id).order('name')); calc()},'Buscar o alimento substituto'));
 }
 
 function mealMenu(m){
@@ -281,14 +302,14 @@ async function cardapios(){
 // ---------- Aba Alimentos (próprios + medidas) ----------
 async function alimentos(){
   const own=await q(sb.from('foods').select('*').not('owner_id','is',null).order('name'));
-  view().innerHTML=`<h1>Alimentos</h1><p class="sub">597 alimentos da TACO (NEPA-UNICAMP) já estão no sistema. Cadastre aqui os seus (whey, pastas, produtos industrializados) com os valores do rótulo, por 100 g.</p>
+  view().innerHTML=`<h1>Alimentos</h1><p class="sub">Duas tabelas já estão no sistema: TACO 4ª ed. (NEPA-UNICAMP, 597 alimentos) e IBGE POF 2008-2009 (1.971 alimentos e preparações, com medidas caseiras). Cadastre aqui os seus (whey, pastas, industrializados) com os valores do rótulo, por 100 g.</p>
   <div class="row"><button class="btn gold" id="nf">Cadastrar alimento</button></div>
   <h2>Seus alimentos</h2><div class="list">${own.length?own.map(f=>`<div class="item"><div><div class="name" data-f="${f.id}">${esc(f.name)}</div><div class="meta">${fmt(f.kcal)} kcal · P ${fmt(f.protein,1)} · C ${fmt(f.carbs,1)} · G ${fmt(f.fat,1)} por 100 g</div></div></div>`).join(''):'<div class="empty">Nenhum alimento próprio ainda.</div>'}</div>
-  <h2>Consultar a TACO</h2><div id="tq"></div><div id="tqr"></div>`;
+  <h2>Consultar as tabelas</h2><div id="tq"></div><div id="tqr"></div>`;
   nf.onclick=()=>foodForm();
   view().querySelectorAll('[data-f]').forEach(n=>n.onclick=()=>foodForm(own.find(f=>f.id==n.dataset.f)));
-  tq.append(foodPicker(async f=>{const ms=await q(sb.from('food_measures').select('*').eq('food_id',f.id));
-    tqr.innerHTML=`<div class="box" style="margin-top:10px"><b>${esc(f.name)}</b> <span class="meta">${esc(f.category||'')}</span><p class="meta">Por 100 g: ${fmt(f.kcal)} kcal · P ${fmt(f.protein,1)} g · C ${fmt(f.carbs,1)} g · G ${fmt(f.fat,1)} g${f.fiber!=null?` · fibra ${fmt(f.fiber,1)} g`:''}${f.sodium!=null?` · sódio ${fmt(f.sodium)} mg`:''}</p>
+  tq.append(foodPicker(async f=>{const ms=await q(sb.from('food_measures').select('*').eq('food_id',f.id).order('name'));
+    tqr.innerHTML=`<div class="box" style="margin-top:10px"><b>${esc(f.name)}</b> <span class="meta">${SRC_LBL[f.source]||''} · ${esc(f.category||'')}</span><p class="meta">Por 100 g: ${fmt(f.kcal)} kcal · P ${fmt(f.protein,1)} g · C ${fmt(f.carbs,1)} g · G ${fmt(f.fat,1)} g${f.fiber!=null?` · fibra ${fmt(f.fiber,1)} g`:''}${f.sodium!=null?` · sódio ${fmt(f.sodium)} mg`:''}</p>
      <p class="meta">Medidas caseiras: ${ms.length?ms.map(m=>`${esc(m.name)} = ${fmt(m.grams,1)} g`).join(' · '):'nenhuma (cadastre ao usar no plano)'}</p></div>`}));
 }
 function foodForm(f){
