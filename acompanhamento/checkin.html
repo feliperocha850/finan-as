@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Check-in · Felipe Rocha Nutrição</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--ink:#000;--panel:#15130f;--line:#2b261d;--gold:#c9a45c;--gold2:#e8d3a3;--bone:#f5f1e8;--mute:#9b9384;--red:#e0675f}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--ink);color:var(--bone);font:16px/1.5 Manrope,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{min-height:100%;max-width:520px;margin:0 auto;padding:24px 22px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:28px}
+.brand{font:600 20px/1 "Cormorant Garamond",serif;color:var(--gold2);letter-spacing:.01em}
+.count{color:var(--mute);font-size:14px}
+.bar{height:3px;background:var(--line);border-radius:3px;overflow:hidden;margin-bottom:36px}
+.bar i{display:block;height:100%;background:var(--gold);width:0;transition:width .35s ease}
+h1{font:600 34px/1.12 "Cormorant Garamond",serif;color:var(--bone);margin-bottom:12px}
+.q-title{color:var(--gold);font-size:14px;font-weight:700;margin-bottom:8px}
+.prompt{font:600 28px/1.18 "Cormorant Garamond",serif;margin-bottom:10px}
+.help{color:var(--mute);font-size:15px;margin-bottom:8px}
+p.lead{color:#cfc8b8;margin-bottom:14px}
+.body{flex:1}
+.opts{display:grid;gap:10px;margin-top:22px}
+.opt{all:unset;cursor:pointer;display:block;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:var(--panel);font-size:16px;line-height:1.35;transition:border-color .15s,background .15s}
+.opt:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.opt[aria-pressed=true]{border-color:var(--gold);background:#231d12;color:var(--gold2)}
+.scale{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:26px}
+.scale .opt{text-align:center;padding:18px 0;font-size:20px;font-weight:700}
+.ends{display:flex;justify-content:space-between;color:var(--mute);font-size:13px;margin-top:8px}
+.field{display:flex;align-items:baseline;gap:10px;margin-top:26px;border-bottom:1px solid var(--gold);padding-bottom:6px}
+.field input{all:unset;flex:1;font:600 40px/1.1 "Cormorant Garamond",serif;color:var(--bone);min-width:0}
+.field span{color:var(--mute)}
+textarea{width:100%;min-height:140px;margin-top:22px;background:var(--panel);border:1px solid var(--line);border-radius:14px;color:var(--bone);font:inherit;padding:14px;resize:vertical}
+textarea:focus,.field input:focus{outline:none}
+textarea:focus{border-color:var(--gold)}
+nav{display:flex;gap:10px;margin-top:32px}
+button.main,button.back{font:700 16px Manrope,sans-serif;border-radius:999px;padding:16px 22px;cursor:pointer;border:0}
+button.main{flex:1;background:var(--gold);color:#000}
+button.main:disabled{opacity:.4;cursor:default}
+button.back{background:transparent;color:var(--bone);border:1px solid var(--line)}
+button:focus-visible{outline:2px solid var(--gold2);outline-offset:2px}
+.err{color:var(--red);font-size:14px;margin-top:14px;min-height:20px}
+.consent{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;font-size:14px;color:#cfc8b8;margin:18px 0}
+.check{display:flex;gap:12px;align-items:flex-start;font-size:15px;cursor:pointer}
+.check input{accent-color:var(--gold);width:20px;height:20px;margin-top:2px}
+.done{text-align:left;margin-top:8vh}
+.done .mark{width:56px;height:56px;border-radius:50%;border:1.5px solid var(--gold);display:grid;place-items:center;color:var(--gold);font-size:26px;margin-bottom:24px}
+.muted{color:var(--mute)}
+.prompt.info{font-size:24px;line-height:1.3;font-weight:500}
+.result{display:flex;align-items:baseline;gap:12px;margin:28px 0 18px;padding-top:22px;border-top:1px solid var(--line)}
+.result .big{font:600 64px/1 "Cormorant Garamond",serif;color:var(--gold)}
+.result span:last-child{color:var(--mute)}
+.items{list-style:none;padding:0;margin:0 0 30px}
+.items li{padding:14px 0;border-bottom:1px solid var(--line)}
+.it-h{display:flex;justify-content:space-between;gap:12px;font-weight:700}
+.it-h b{font-size:13px;flex:none}
+.r-otimo,.r-bom{color:#8fd1a5}.r-neutro{color:var(--gold2)}.r-ruim,.r-pessimo{color:var(--red)}
+.expl{margin-top:6px;color:#cfc8b8;font-size:15px}
+.done{text-align:left;margin-top:4vh}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main id="app"><p class="muted">Carregando seu check-in…</p></main>
+<script>
+const SUPABASE_URL='https://pqhhqymvqijwqgdgudvk.supabase.co';
+const SUPABASE_KEY='sb_publishable_RIfo5kZ8ALjCOnBbjR83xg_FDp_p-NC';
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:false}});
+const qs=new URLSearchParams(location.search);
+const token=qs.get('t'), dispatch=qs.get('d');
+const app=document.getElementById('app');
+let data, i=0, answers={};
+
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const msg=e=>(e?.message||'Não foi possível salvar. Verifique sua internet e tente de novo.').replace(/^.*?: /,'');
+const fmtDue=d=>new Date(d).toLocaleString('pt-BR',{weekday:'long',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+
+function shell(inner,progress){
+  const n=data.questions.length;
+  app.innerHTML=`<header><span class="brand">Felipe Rocha Nutrição</span>${progress!=null?`<span class="count">${progress+1} de ${n}</span>`:''}</header>
+  ${progress!=null?`<div class="bar"><i style="width:${(progress/n)*100}%"></i></div>`:''}${inner}`;
+  if(progress!=null) requestAnimationFrame(()=>{app.querySelector('.bar i').style.width=((progress+1)/n*100)+'%'});
+}
+
+function fail(t){app.innerHTML=`<header><span class="brand">Felipe Rocha Nutrição</span></header><div class="done"><h1>${esc(t)}</h1><p class="lead">Se achar que é um engano, chame o Felipe no WhatsApp.</p></div>`}
+
+async function load(){
+  if(!token||!dispatch) return fail('Este link está incompleto.');
+  const {data:d,error}=await sb.rpc('patient_get_dispatch',{p_token:token,p_dispatch:dispatch});
+  if(error) return fail('Este link não é válido.');
+  data=d; answers=d.answers||{};
+  if(d.status==='answered') return finished(true);
+  if(d.status==='lost'||new Date(d.due_at)<new Date()) return fail('O prazo deste check-in terminou.');
+  welcome();
+}
+
+function welcome(){
+  const first=data.questions.findIndex(q=>q.type!=='info'&&!answers[q.id]);
+  const resume=first>0;
+  shell(`<div class="body"><h1>Olá, ${esc(data.patient_first_name)}.</h1>
+   <p class="lead">${resume?'Você já começou este check-in. Suas respostas foram guardadas, é só continuar de onde parou.':`São ${data.questions.length} perguntas rápidas sobre a sua semana. Leva uns 3 minutos.`}</p>
+   <p class="muted">Prazo: ${esc(fmtDue(data.due_at))}.</p>
+   ${data.needs_consent?`<div class="consent">Suas respostas ficam guardadas com segurança e são vistas apenas pelo Felipe Rocha, para acompanhar e ajustar o seu plano. Você pode pedir a exclusão dos seus dados a qualquer momento.</div>
+   <label class="check"><input type="checkbox" id="ok"> Concordo com o uso dos meus dados para o meu acompanhamento nutricional.</label>`:''}
+   <p class="err" id="err"></p></div>
+   <nav><button class="main" id="go" ${data.needs_consent?'disabled':''}>${resume?'Continuar':'Começar'}</button></nav>`);
+  const go=document.getElementById('go'), ok=document.getElementById('ok');
+  if(ok) ok.onchange=()=>go.disabled=!ok.checked;
+  go.onclick=async()=>{
+    if(data.needs_consent){
+      go.disabled=true;
+      const {error}=await sb.rpc('patient_give_consent',{p_token:token});
+      if(error){document.getElementById('err').textContent=msg(error);go.disabled=false;return}
+      data.needs_consent=false;
+    }
+    i=Math.max(0,first===-1?data.questions.length-1:first); question();
+  };
+}
+
+function question(){
+  const q=data.questions[i], a=answers[q.id]||{};
+  let input='';
+  if(q.type==='single_choice'){
+    input=`<div class="opts" role="group">${q.options.map((o,k)=>`<button class="opt" data-k="${k}" aria-pressed="${a.option_index===k}">${esc(o)}</button>`).join('')}</div>`;
+  }else if(q.type==='scale'){
+    input=`<div class="scale" role="group">${[1,2,3,4,5].map(v=>`<button class="opt" data-v="${v}" aria-pressed="${Number(a.value_number)===v}">${v}</button>`).join('')}</div><div class="ends"><span>Muito ruim</span><span>Excelente</span></div>`;
+  }else if(q.type==='number'){
+    input=`<label class="field"><input id="num" inputmode="decimal" placeholder="0" value="${a.value_number??''}" aria-label="${esc(q.title)}">${q.unit?`<span>${esc(q.unit)}</span>`:''}</label>`;
+  }else if(q.type==='info'){
+    input='';
+  }else{
+    input=`<textarea id="txt" placeholder="${q.required?'Escreva aqui':'Opcional. Se não tiver nada, é só avançar.'}">${esc(a.value_text??'')}</textarea>`;
+  }
+  const last=i===data.questions.length-1;
+  shell(`<div class="body"><p class="q-title">${esc(q.title)}</p><h2 class="prompt${q.type==='info'?' info':''}">${esc(q.prompt)}</h2>${q.help_text?`<p class="help">${esc(q.help_text)}</p>`:''}${input}<p class="err" id="err"></p></div>
+   <nav>${i>0?'<button class="back" id="back">Voltar</button>':''}<button class="main" id="next">${last?'Enviar check-in':q.type==='info'?'Continuar':'Próxima'}</button></nav>`,i);
+
+  const err=document.getElementById('err');
+  const save=async params=>{
+    const {error}=await sb.rpc('patient_save_answer',{p_token:token,p_dispatch:dispatch,p_question:q.id,...params});
+    if(error){err.textContent=msg(error);return false}
+    answers[q.id]={...answers[q.id],value_number:params.p_value_number??null,value_text:params.p_value_text??null,option_index:params.p_option_index??null};
+    return true;
+  };
+  app.querySelectorAll('.opt').forEach(b=>b.onclick=async()=>{
+    app.querySelectorAll('.opt').forEach(x=>x.setAttribute('aria-pressed','false'));
+    b.setAttribute('aria-pressed','true'); err.textContent='';
+    const ok=await save(b.dataset.k!=null?{p_option_index:+b.dataset.k}:{p_value_number:+b.dataset.v});
+    if(ok&&!last) setTimeout(()=>{i++;question()},220);
+  });
+  const num=document.getElementById('num'); if(num) num.focus();
+  if(i>0) document.getElementById('back').onclick=()=>{i--;question()};
+  document.getElementById('next').onclick=async e=>{
+    const btn=e.currentTarget; err.textContent='';
+    if(q.type==='number'){
+      const v=num.value.trim().replace(',','.');
+      if(v===''){ if(q.required){err.textContent='Preencha um número para continuar.';return} }
+      else { if(isNaN(+v)){err.textContent='Use apenas números, por exemplo 72,5.';return}
+        if(!(await save({p_value_number:+v}))) return; }
+    }else if(q.type==='text'){
+      const v=document.getElementById('txt').value.trim();
+      if(!v&&q.required){err.textContent='Escreva sua resposta para continuar.';return}
+      if(v&&!(await save({p_value_text:v}))) return;
+    }else if(q.type!=='info'&&!answers[q.id]){ if(q.required){err.textContent='Escolha uma opção para continuar.';return} }
+    if(!last){i++;question();return}
+    btn.disabled=true; btn.textContent='Enviando…';
+    const {error}=await sb.rpc('patient_submit',{p_token:token,p_dispatch:dispatch});
+    if(error){err.textContent=msg(error);btn.disabled=false;btn.textContent='Enviar check-in';
+      const miss=data.questions.findIndex(x=>x.required&&!answers[x.id]); if(miss>-1&&miss!==i){i=miss;question();document.getElementById('err').textContent='Esta pergunta ficou sem resposta.'}
+      return}
+    finished(false);
+  };
+}
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'&&e.target.type!=='checkbox')document.getElementById('next')?.click()});
+
+async function finished(already){
+  let res=null;
+  const r=await sb.rpc('patient_get_result',{p_token:token,p_dispatch:dispatch}); if(!r.error) res=r.data;
+  const head=`<header><span class="brand">Felipe Rocha Nutrição</span></header>`;
+  const top=`<div class="mark" aria-hidden="true">✓</div><h1>${already?'Este check-in já foi enviado.':`Check-in enviado, ${esc(data.patient_first_name)}.`}</h1>
+   <p class="lead">${already?'O próximo chega pelo WhatsApp.':'Obrigado. O Felipe vai analisar suas respostas e, se precisar de algum ajuste no plano, ele te chama.'}</p>`;
+  if(!res?.show_score||res.score==null){app.innerHTML=head+`<div class="done">${top}</div>`;return}
+  app.innerHTML=head+`<div class="done">${top}
+   <div class="result"><span class="big">${Math.round(res.score)}</span><span>de 100 pontos nesta semana</span></div>
+   <ul class="items">${res.items.map(x=>`<li><div class="it-h"><span>${esc(x.title)}</span><b class="r-${x.rating.normalize('NFD').replace(/[^a-z]/gi,'').toLowerCase()}">${esc(x.rating)}</b></div>
+     <div class="muted">${esc(x.answer??'')}</div>${x.explanation?`<p class="expl">${esc(x.explanation)}</p>`:''}</li>`).join('')}</ul></div>`;
+}
+load();
+</script>
+</body>
+</html>
