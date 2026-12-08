@@ -61,22 +61,24 @@ li{padding:10px 0}
 </head>
 <body>
 <main id="app"><p class="muted">Carregando…</p></main>
-<script src="diario.js?v=202612081522"></script>
-<script src="compras.js?v=202612081522"></script>
+<script src="exames.js?v=202612081525"></script>
+<script src="diario.js?v=202612081525"></script>
+<script src="compras.js?v=202612081525"></script>
 <script>
 const sb=supabase.createClient('https://pqhhqymvqijwqgdgudvk.supabase.co','sb_publishable_RIfo5kZ8ALjCOnBbjR83xg_FDp_p-NC',{auth:{persistSession:false}});
 const token=new URLSearchParams(location.search).get('t');
 const app=document.getElementById('app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const g=n=>`${(+n).toLocaleString('pt-BR',{maximumFractionDigits:0})} g`;
-let D, view='plano', opt={}, days=7, checked={};
+let EX=null, D, view=new URLSearchParams(location.search).get('v')==='exames'?'exames':'plano', opt={}, days=7, checked={};
 const ckKey=()=>'compras:'+token;
 try{checked=JSON.parse(localStorage.getItem(ckKey())||'{}')}catch{}
 
 async function load(){
   if(!token) return fail();
-  const {data,error}=await sb.rpc('patient_get_plan',{p_token:token});
+  const [{data,error},ex]=await Promise.all([sb.rpc('patient_get_plan',{p_token:token}),sb.rpc('patient_exam_requests',{p_token:token})]);
   if(error) return fail();
+  EX=ex.data||null; if(view==='exames'&&!EX?.requests?.length) view='plano';
   D=data; draw();
 }
 function recipeBox(i){const r=i.recipe, k=(+i.grams||0)/(+r.yield_g||1), por=(+r.yield_g||0)/(+r.servings||1);
@@ -105,6 +107,12 @@ function draw(){
          ${i.substitutes.length?`<div class="sub">${i.substitutes.map(s=>`<div><span>ou ${esc(s.food)}</span><span>${s.measure?esc(s.measure):g(s.grams)}</span></div>`).join('')}</div>`:''}</li>`).join('')}</ul>`:'<p class="empty">Sem alimentos nesta refeição.</p>'}
        ${m.notes?`<p class="obs" style="margin-top:8px">${esc(m.notes)}</p>`:''}</section>`}).join('')
       +(p.supplements.length?`<section class="meal"><h2>Suplementos</h2>${p.supplements.map(s=>`<div class="card"><b>${esc(s.name)}</b>${s.dose?` · ${esc(s.dose)}`:''}${s.timing?`<div class="obs">${esc(s.timing)}</div>`:''}${s.notes?`<div class="obs">${esc(s.notes)}</div>`:''}</div>`).join('')}</section>`:'');
+  }else if(view==='exames'){
+    body=EX.requests.map((r,k)=>`<section class="meal"><div class="meal-h"><h2 style="font-size:22px">Pedido de ${new Date(r.requested_on+'T12:00').toLocaleDateString('pt-BR')}</h2></div>
+      <ul>${r.exams.map(e=>`<li style="padding:4px 0">${esc(e)}</li>`).join('')}</ul>
+      ${r.notes?`<div class="notes"><b>Preparo</b>\n${esc(r.notes)}</div>`:''}
+      <button class="dbtn" data-exd="${k}">Abrir pedido para imprimir ou salvar em PDF</button></section>`).join('')
+      +'<p class="obs" style="margin-top:14px">Quando sair o resultado, envie para o Felipe pelo WhatsApp.</p>';
   }else if(view==='diario'){
     body='<div id="diaryBox"><p class="empty">Carregando…</p></div>';
   }else if(view==='compras'){
@@ -120,10 +128,11 @@ function draw(){
   }
   app.innerHTML=`<header><span class="brand">Felipe Rocha Nutrição</span></header>
    <h1>Olá, ${esc(D.patient_first_name)}.</h1><p class="muted">${p?`${esc(p.name)}${p.starts_on?` · desde ${new Date(p.starts_on+'T12:00').toLocaleDateString('pt-BR')}`:''}`:''}</p>
-   <nav class="tabs"><button class="tab" data-v="plano" aria-current="${view==='plano'}">Plano alimentar</button><button class="tab" data-v="diario" aria-current="${view==='diario'}">Diário</button><button class="tab" data-v="compras" aria-current="${view==='compras'}">Lista de compras</button><button class="tab" data-v="metas" aria-current="${view==='metas'}">Metas${goalsN?` (${goalsN})`:''}</button></nav>
+   <nav class="tabs"><button class="tab" data-v="plano" aria-current="${view==='plano'}">Plano alimentar</button><button class="tab" data-v="diario" aria-current="${view==='diario'}">Diário</button><button class="tab" data-v="compras" aria-current="${view==='compras'}">Lista de compras</button>${EX?.requests?.length?`<button class="tab" data-v="exames" aria-current="${view==='exames'}">Exames</button>`:''}<button class="tab" data-v="metas" aria-current="${view==='metas'}">Metas${goalsN?` (${goalsN})`:''}</button></nav>
    ${body}<p class="foot">Dúvidas sobre o plano? Fale com o Felipe pelo WhatsApp.</p>`;
   app.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{view=b.dataset.v;draw()});
   if(view==='diario') DI?diaryDraw():diaryMount();
+  app.querySelectorAll('[data-exd]').forEach(b=>b.onclick=()=>openExamDoc(EX.requests[+b.dataset.exd],EX.patient_name,EX.professional));
   app.querySelectorAll('.ot[data-k]').forEach(b=>b.onclick=()=>{opt[b.dataset.k]=+b.dataset.o;draw()});
   app.querySelectorAll('.ot[data-d]').forEach(b=>b.onclick=()=>{days=+b.dataset.d;draw()});
   app.querySelectorAll('[data-ck]').forEach(c=>c.onchange=()=>{checked[c.dataset.ck]=c.checked;try{localStorage.setItem(ckKey(),JSON.stringify(checked))}catch{};draw()});

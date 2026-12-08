@@ -272,12 +272,13 @@ async function patientView(id,focusDispatch){
   <div id="anthroSec"></div>
   <div id="energySec"></div>
   <div id="planSec"></div>
+  <div id="examSec"></div>
   <h2>Histórico de check-ins</h2><div class="list">${disp.length?disp.map(d=>`<div class="item"><div><span class="name" data-dd="${d.id}">${dt(d.sent_at)}</span> <span class="pill ${d.status}">${STATUS[d.status]}</span>
      <div class="meta">${d.status==='answered'?`Respondido ${dth(d.answered_at)}`:`Prazo ${dth(d.due_at)}`}${d.whatsapp_status==='queued'?' · aguardando envio':''}</div></div>
      <div class="row">${['open','partial'].includes(d.status)?`<button class="btn ghost" data-copy="${d.id}">Copiar link</button>`:''}<span class="score">${d.score??''}</span></div></div>`).join(''):'<div class="empty">Nenhum check-in ainda.</div>'}</div>`;
 
   preSection(p,pre,qById,focusDispatch);
-  diarySection(p); anthroSection(p); energySection(p); planSection(p);
+  diarySection(p); anthroSection(p); energySection(p); planSection(p); examSection(p);
   spre.onclick=async()=>{const qq=(await q(sb.from('questionnaires').select('id,default_window_hours').eq('kind','pre_consulta').eq('active',true).order('created_at').limit(1)))[0];
     if(!qq){toast('Crie um questionário de pré-consulta primeiro');return}
     const open=pre.find(d=>['open','partial'].includes(d.status)&&new Date(d.due_at)>new Date());
@@ -429,12 +430,14 @@ function questionForm(qq,qn){
 }
 
 </script>
-<script src="compras.js?v=202612081522"></script>
-<script src="fase2.js?v=202612081522"></script>
-<script src="gasto.js?v=202612081522"></script>
-<script src="antropo.js?v=202612081522"></script>
-<script src="diario-painel.js?v=202612081522"></script>
-<script src="receitas.js?v=202612081522"></script>
+<script src="compras.js?v=202612081525"></script>
+<script src="fase2.js?v=202612081525"></script>
+<script src="gasto.js?v=202612081525"></script>
+<script src="antropo.js?v=202612081525"></script>
+<script src="diario-painel.js?v=202612081525"></script>
+<script src="exames.js?v=202612081525"></script>
+<script src="exames-painel.js?v=202612081525"></script>
+<script src="receitas.js?v=202612081525"></script>
 <script>start();</script>
 </body>
 </html>
