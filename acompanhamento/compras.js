@@ -10,6 +10,7 @@ const SHOP_SECTIONS=[
 ];
 function shopSection(it){
   if(/^ovo\b/i.test(it.food)) return 'Laticínios e ovos';
+  if(/^(p[ãa]o|torrada|bisnaguinha)\b/i.test(it.food)) return 'Padaria';
   for(const [n,re] of SHOP_SECTIONS) if(re.test(it.category||'')) return n;
   return 'Outros';
 }
