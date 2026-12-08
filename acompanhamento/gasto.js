@@ -109,13 +109,15 @@ function ageYears(birth,on){if(!birth) return null; const b=new Date(birth+'T12:
 
 // ---------- Calculadora ----------
 async function energyCalc(p,base,viewOnly){
-  const plans=await q(sb.from('meal_plans').select('id,name,status').eq('patient_id',p.id).neq('status','archived').order('created_at',{ascending:false}));
+  const [plans,an]=await Promise.all([q(sb.from('meal_plans').select('id,name,status').eq('patient_id',p.id).neq('status','archived').order('created_at',{ascending:false})),
+    viewOnly?[]:q(sb.from('anthropometry').select('*').eq('patient_id',p.id).order('measured_on',{ascending:false}).limit(1))]);
+  const A=an[0]||null;
   const sex0=base?.sex||(p.sex==='masculino'?'M':p.sex==='feminino'?'F':'');
   const today=viewOnly?base.assessed_on:new Date().toISOString().slice(0,10);
   const age0=base&&viewOnly?base.age_years:(ageYears(p.birth_date,today)??base?.age_years??'');
   const st0=base?.life_stage||{};
   const S={
-    on:today, sex:sex0, age:age0===''?'':R(age0,age0<3?2:1), w:base?.weight_kg??'', h:base?.height_cm??'', bf:base?.body_fat_pct??'', ffmIn:base&&base.body_fat_pct==null?base.ffm_kg??'':'',
+    on:today, sex:sex0||A?.sex||'', age:age0===''?'':R(age0,age0<3?2:1), w:A?.weight_kg??base?.weight_kg??'', h:A?.height_cm??base?.height_cm??'', bf:A?A.body_fat_pct??'':base?.body_fat_pct??'', ffmIn:!A&&base&&base.body_fat_pct==null?base.ffm_kg??'':'',
     stage:st0.type||'none', weeks:st0.weeks||'', wPre:st0.wPre||'', lactPhase:st0.lactPhase||1,
     open:viewOnly?base.formula:null,
     pa:viewOnly&&base.pa!=null&&!isNaN(+base.pa)?+base.pa:null,
@@ -203,7 +205,7 @@ async function energyCalc(p,base,viewOnly){
       ${S.sex==='F'&&S.stage==='preg'?`<label class="f">Semanas de gestação<input data-s="weeks" inputmode="numeric" value="${S.weeks}"></label><label class="f">Peso pré-gestacional (kg)<input data-s="wPre" inputmode="decimal" value="${S.wPre}"></label>`:''}
       ${S.sex==='F'&&S.stage==='lact'?`<label class="f">Pós-parto<select data-s="lactPhase"><option value="1">0 a 6 meses</option><option value="2" ${+S.lactPhase===2?'selected':''}>7 a 12 meses</option></select></label>`:''}
     </div>
-    <p class="meta" style="margin:10px 0 0">${bmi?`IMC ${fmt(bmi,1)} kg/m²`:''}${x.ffm?` · massa magra ${fmt(x.ffm,1)} kg`:''}${!p.birth_date&&!viewOnly?`${bmi?' · ':''}Cadastre a data de nascimento do paciente para a idade vir preenchida.`:''}</p></div>
+    <p class="meta" style="margin:10px 0 0">${bmi?`IMC ${fmt(bmi,1)} kg/m²`:''}${x.ffm?` · massa magra ${fmt(x.ffm,1)} kg`:''}${A&&!viewOnly?`${bmi?' · ':''}Peso, altura e % de gordura da avaliação antropométrica de ${new Date(A.measured_on+'T12:00').toLocaleDateString('pt-BR')}.`:''}${!p.birth_date&&!viewOnly?`${bmi?' · ':''}Cadastre a data de nascimento do paciente para a idade vir preenchida.`:''}</p></div>
 
     <h2>Fórmula</h2>
     ${!r.ready?`<div class="empty">Preencha ${missing.join(', ')} para ver as fórmulas.</div>`:

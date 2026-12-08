@@ -261,13 +261,14 @@ async function patientView(id,focusDispatch){
   </tbody></table>
   <div class="box" style="margin-top:16px"><h3>Revisão</h3>${sel.reviews?.length?`<p class="meta">Revisado em ${dth(sel.reviews[0].reviewed_at)}${sel.reviews[0].needs_plan_change?' · ajustar plano':''}</p><p>${esc(sel.reviews[0].note||'')}</p>`:
     `<textarea id="rn" placeholder="Anotação sobre este check-in (opcional)"></textarea><div class="row" style="margin-top:10px"><label class="row meta"><input type="checkbox" id="rc" style="width:auto"> Precisa ajustar o plano</label><span class="spacer"></span><button class="btn gold" id="rv">Marcar como revisado</button></div>`}</div>`:''}
+  <div id="anthroSec"></div>
   <div id="energySec"></div>
   <div id="planSec"></div>
   <h2>Histórico de check-ins</h2><div class="list">${disp.length?disp.map(d=>`<div class="item"><div><span class="name" data-dd="${d.id}">${dt(d.sent_at)}</span> <span class="pill ${d.status}">${STATUS[d.status]}</span>
      <div class="meta">${d.status==='answered'?`Respondido ${dth(d.answered_at)}`:`Prazo ${dth(d.due_at)}`}${d.whatsapp_status==='queued'?' · aguardando envio':''}</div></div>
      <div class="row">${['open','partial'].includes(d.status)?`<button class="btn ghost" data-copy="${d.id}">Copiar link</button>`:''}<span class="score">${d.score??''}</span></div></div>`).join(''):'<div class="empty">Nenhum check-in ainda.</div>'}</div>`;
 
-  energySection(p); planSection(p);
+  anthroSection(p); energySection(p); planSection(p);
   bk.onclick=()=>{tab='pacientes';render()};
   ed.onclick=()=>patientForm(p);
   st.onclick=async()=>{await q(sb.from('patients').update({status:p.status==='active'?'inactive':'active'}).eq('id',id)); if(a&&p.status==='active') await q(sb.from('patient_questionnaires').update({active:false}).eq('id',a.id)); toast(p.status==='active'?'Paciente marcado como inativo':'Paciente reativado'); patientView(id)};
@@ -397,6 +398,7 @@ function questionForm(qq,qn){
 </script>
 <script src="fase2.js"></script>
 <script src="gasto.js"></script>
+<script src="antropo.js"></script>
 <script>start();</script>
 </body>
 </html>
