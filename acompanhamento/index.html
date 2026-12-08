@@ -73,6 +73,20 @@ dialog::backdrop{background:rgba(0,0,0,.7)}
 .opts-edit .r{display:grid;grid-template-columns:1fr 90px;gap:8px;margin-bottom:6px}
 .opt-r{padding:10px 0;border-bottom:1px solid var(--line)}.opt-r .oe{font-size:13.5px}
 [hidden]{display:none!important}
+.picker{position:relative;margin-top:8px}.pk-list{position:absolute;z-index:5;left:0;right:0;top:100%;background:var(--panel2);border:1px solid var(--line);border-radius:12px;max-height:320px;overflow:auto;box-shadow:0 12px 30px rgba(0,0,0,.6)}
+.pk-list button{all:unset;display:block;width:100%;box-sizing:border-box;padding:9px 12px;cursor:pointer;border-bottom:1px solid var(--line)}.pk-list button:hover,.pk-list button:focus-visible{background:#2a2419}
+.pk-list small{display:block;color:var(--mute)}.pk-list em{color:var(--gold);font-style:normal;font-size:12px}
+.meal{border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin-top:16px;background:var(--panel)}
+.meal-h{display:flex;gap:10px;align-items:center}.meal-h .mn{font:600 22px "Cormorant Garamond",serif;background:none;border:0;padding:2px 0;width:auto;flex:0 1 260px}.meal-h .mt{width:80px;background:none}
+.opts-tabs{display:flex;gap:6px;margin:10px 0 4px;flex-wrap:wrap}.otab{all:unset;cursor:pointer;font-size:13px;font-weight:700;padding:4px 12px;border-radius:999px;border:1px solid var(--line);color:#cfc8b8}
+.otab[aria-current=true]{border-color:var(--gold);color:var(--gold2)}.otab.add{color:var(--mute)}.otab.rm{color:var(--red);border-color:transparent}
+table.items td{font-size:14px}.fname{font-weight:700}.subs{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;align-items:center}
+.chip{font-size:12.5px;border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 10px;color:#cfc8b8}.chip button{all:unset;cursor:pointer;padding:0 6px;color:var(--mute)}
+.linkbtn{all:unset;cursor:pointer;font-size:12.5px;color:var(--gold)}.linkbtn.danger,.btn.danger{color:var(--red)}
+.qtybtn{all:unset;cursor:pointer;border-bottom:1px dashed var(--gold);white-space:nowrap}
+.btn.sm{padding:4px 10px}.title-input{font:600 34px "Cormorant Garamond",serif;background:none;border:0;padding:0;flex:1}
+.tbar .track{height:6px;background:var(--line);border-radius:6px;margin-top:6px;overflow:hidden}.tbar i{display:block;height:100%;background:var(--gold)}.tbar i.over{background:var(--red)}
+.tg{width:80px;padding:5px 8px}
 @media (max-width:820px){.layout{grid-template-columns:1fr}aside{position:static;height:auto;flex-direction:row;overflow-x:auto;padding:12px;border-right:0;border-bottom:1px solid var(--line)}aside .brand{display:none}aside .out{margin:0}main{padding:24px 18px 60px}.item{grid-template-columns:1fr}}
 </style>
 </head>
@@ -121,13 +135,13 @@ async function render(){
     sb.from('questionnaire_dispatches').select('id',{count:'exact',head:true}).eq('whatsapp_status','queued').in('status',['open','partial']),
     sb.from('v_review_queue').select('dispatch_id',{count:'exact',head:true})]);
   counts.hoje=(queued.count||0)+(review.count||0);
-  const tabs=[['hoje','Hoje'],['pacientes','Pacientes'],['ranking','Ranking'],['renovacoes','Renovações'],['questionarios','Questionários']];
+  const tabs=[['hoje','Hoje'],['pacientes','Pacientes'],['ranking','Ranking'],['renovacoes','Renovações'],['questionarios','Questionários'],['cardapios','Cardápios'],['alimentos','Alimentos']];
   root.innerHTML=`<div class="layout"><aside><div class="brand">Felipe Rocha<small>Acompanhamento</small></div>
    ${tabs.map(([k,l])=>`<button class="tab" data-t="${k}" aria-current="${tab===k}">${l}${k==='hoje'&&counts.hoje?`<b>${counts.hoje}</b>`:''}</button>`).join('')}
    <button class="tab out" id="out">Sair</button></aside><main id="view"></main></div>`;
   root.querySelectorAll('.tab[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;render()});
   document.getElementById('out').onclick=async()=>{await sb.auth.signOut();loginView()};
-  ({hoje,pacientes,ranking,renovacoes,questionarios})[tab]();
+  ({hoje,pacientes,ranking,renovacoes,questionarios,cardapios,alimentos})[tab]();
 }
 const view=()=>document.getElementById('view');
 
@@ -243,10 +257,12 @@ async function patientView(id,focusDispatch){
   </tbody></table>
   <div class="box" style="margin-top:16px"><h3>Revisão</h3>${sel.reviews?.length?`<p class="meta">Revisado em ${dth(sel.reviews[0].reviewed_at)}${sel.reviews[0].needs_plan_change?' · ajustar plano':''}</p><p>${esc(sel.reviews[0].note||'')}</p>`:
     `<textarea id="rn" placeholder="Anotação sobre este check-in (opcional)"></textarea><div class="row" style="margin-top:10px"><label class="row meta"><input type="checkbox" id="rc" style="width:auto"> Precisa ajustar o plano</label><span class="spacer"></span><button class="btn gold" id="rv">Marcar como revisado</button></div>`}</div>`:''}
-  <h2>Histórico</h2><div class="list">${disp.length?disp.map(d=>`<div class="item"><div><span class="name" data-dd="${d.id}">${dt(d.sent_at)}</span> <span class="pill ${d.status}">${STATUS[d.status]}</span>
+  <div id="planSec"></div>
+  <h2>Histórico de check-ins</h2><div class="list">${disp.length?disp.map(d=>`<div class="item"><div><span class="name" data-dd="${d.id}">${dt(d.sent_at)}</span> <span class="pill ${d.status}">${STATUS[d.status]}</span>
      <div class="meta">${d.status==='answered'?`Respondido ${dth(d.answered_at)}`:`Prazo ${dth(d.due_at)}`}${d.whatsapp_status==='queued'?' · aguardando envio':''}</div></div>
      <div class="row">${['open','partial'].includes(d.status)?`<button class="btn ghost" data-copy="${d.id}">Copiar link</button>`:''}<span class="score">${d.score??''}</span></div></div>`).join(''):'<div class="empty">Nenhum check-in ainda.</div>'}</div>`;
 
+  planSection(p);
   bk.onclick=()=>{tab='pacientes';render()};
   ed.onclick=()=>patientForm(p);
   st.onclick=async()=>{await q(sb.from('patients').update({status:p.status==='active'?'inactive':'active'}).eq('id',id)); if(a&&p.status==='active') await q(sb.from('patient_questionnaires').update({active:false}).eq('id',a.id)); toast(p.status==='active'?'Paciente marcado como inativo':'Paciente reativado'); patientView(id)};
@@ -373,7 +389,8 @@ function questionForm(qq,qn){
     await q(sb.from('questionnaire_questions').update(upd).eq('id',qq.id));dlg.close();toast('Pergunta salva');questionarios()};
 }
 
-start();
 </script>
+<script src="fase2.js"></script>
+<script>start();</script>
 </body>
 </html>

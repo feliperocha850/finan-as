@@ -182,13 +182,14 @@ async function finished(already){
   let res=null;
   const r=await sb.rpc('patient_get_result',{p_token:token,p_dispatch:dispatch}); if(!r.error) res=r.data;
   const head=`<header><span class="brand">Felipe Rocha Nutrição</span></header>`;
+  const planLink=`<p style="margin-top:18px"><a href="paciente.html?t=${encodeURIComponent(token)}" style="color:var(--gold2);font-weight:700">Ver meu plano alimentar e metas</a></p>`;
   const top=`<div class="mark" aria-hidden="true">✓</div><h1>${already?'Este check-in já foi enviado.':`Check-in enviado, ${esc(data.patient_first_name)}.`}</h1>
    <p class="lead">${already?'O próximo chega pelo WhatsApp.':'Obrigado. O Felipe vai analisar suas respostas e, se precisar de algum ajuste no plano, ele te chama.'}</p>`;
-  if(!res?.show_score||res.score==null){app.innerHTML=head+`<div class="done">${top}</div>`;return}
+  if(!res?.show_score||res.score==null){app.innerHTML=head+`<div class="done">${top}${planLink}</div>`;return}
   app.innerHTML=head+`<div class="done">${top}
    <div class="result"><span class="big">${Math.round(res.score)}</span><span>de 100 pontos nesta semana</span></div>
    <ul class="items">${res.items.map(x=>`<li><div class="it-h"><span>${esc(x.title)}</span><b class="r-${x.rating.normalize('NFD').replace(/[^a-z]/gi,'').toLowerCase()}">${esc(x.rating)}</b></div>
-     <div class="muted">${esc(x.answer??'')}</div>${x.explanation?`<p class="expl">${esc(x.explanation)}</p>`:''}</li>`).join('')}</ul></div>`;
+     <div class="muted">${esc(x.answer??'')}</div>${x.explanation?`<p class="expl">${esc(x.explanation)}</p>`:''}</li>`).join('')}</ul>${planLink}</div>`;
 }
 load();
 </script>
