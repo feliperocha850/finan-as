@@ -114,34 +114,36 @@ async function energyCalc(p,base,viewOnly){
   const today=viewOnly?base.assessed_on:new Date().toISOString().slice(0,10);
   const age0=base&&viewOnly?base.age_years:(ageYears(p.birth_date,today)??base?.age_years??'');
   const st0=base?.life_stage||{};
-  const S={ // estado
+  const S={
     on:today, sex:sex0, age:age0===''?'':R(age0,age0<3?2:1), w:base?.weight_kg??'', h:base?.height_cm??'', bf:base?.body_fat_pct??'', ffmIn:base&&base.body_fat_pct==null?base.ffm_kg??'':'',
     stage:st0.type||'none', weeks:st0.weeks||'', wPre:st0.wPre||'', lactPhase:st0.lactPhase||1,
-    formula:base?.formula||'mifflin', pa:base?.pa!=null&&!isNaN(+base.pa)?+base.pa:1, fa:base?.pa_factor||1.4, kgk:base?.formula==='bolso'?R(base.get/base.weight_kg,1):25,
-    ex:base?.exercises||[], adjMode:'kcal', adj:base?+base.adjust_kcal:0,
-    pgk:base?.protein_gkg??1.8, fgk:base?.fat_gkg??0.8, notes:base?.notes||''};
+    open:viewOnly?base.formula:null,
+    pa:viewOnly&&base.pa!=null&&!isNaN(+base.pa)?+base.pa:null,
+    fa:viewOnly?base.pa_factor??null:null,
+    kgk:viewOnly&&base.formula==='bolso'?R(base.get/base.weight_kg,1):'',
+    ex:viewOnly?(base.exercises||[]):[], adjMode:'kcal', adj:viewOnly?+base.adjust_kcal:0,
+    pgk:base?.protein_gkg??1.8, fgk:base?.fat_gkg??0.8, notes:viewOnly?base.notes||'':''};
 
-  const num=v=>{const n=+String(v).replace(',','.');return isFinite(n)&&String(v).trim()!==''?n:null};
+  const num=v=>{const n=+String(v).replace(',','.');return isFinite(n)&&String(v??'').trim()!==''?n:null};
   const input=()=>{const w=num(S.w),h=num(S.h),age=num(S.age),bf=num(S.bf),ffmIn=num(S.ffmIn);
-    const ffm=bf!=null&&w?w*(1-bf/100):ffmIn;
-    const hPre=h?h/100:null, wPre=num(S.wPre);
-    return {sex:S.sex,age,w,h,ffm,pa:S.pa,kgk:num(S.kgk)||0,
-      stage:{type:S.sex==='F'?S.stage:'none',weeks:num(S.weeks)||0,lactPhase:+S.lactPhase,bmiPre:wPre&&hPre?wPre/(hPre*hPre):(w&&hPre?w/(hPre*hPre):22)}}};
+    const ffm=bf!=null&&w?w*(1-bf/100):ffmIn; const hm=h?h/100:null, wPre=num(S.wPre);
+    return {sex:S.sex,age,w,h,ffm,pa:S.pa??0,kgk:num(S.kgk)||0,
+      stage:{type:S.sex==='F'?S.stage:'none',weeks:num(S.weeks)||0,lactPhase:+S.lactPhase,bmiPre:wPre&&hm?wPre/(hm*hm):(w&&hm?w/(hm*hm):22)}}};
   const exKcal=x=>S.ex.reduce((a,e)=>a+Math.max(0,(+e.met-1))*(x.w||0)*((+e.min||0)/60)*((+e.days||0)/7),0);
 
   function compute(){
-    const x=input(); const ready=x.sex&&x.age!=null&&x.w&&x.h;
-    const rows=FORMULAS.filter(f=>!ready||f.ok(x)).map(f=>{
-      let v=null, why='';
-      if(!ready) why='preencha os dados';
-      else if(f.needFFM&&!x.ffm) why='informe % de gordura ou massa magra';
-      else if(x.stage.type!=='none'&&f.kind==='tmb') { v=f.f(x); why='não ajusta gestação/lactação'; }
-      else v=f.f(x);
-      return {f,v,why}});
-    const sel=rows.find(r=>r.f.id===S.formula)||rows.find(r=>r.v!=null);
-    if(sel) S.formula=sel.f.id;
+    const x=input(); const ready=!!(x.sex&&x.age!=null&&x.w&&x.h);
+    const rows=ready?FORMULAS.filter(f=>f.ok(x)).map(f=>{
+      if(f.needFFM&&!x.ffm) return {f,v:null,why:'informe o % de gordura ou a massa magra nos dados acima'};
+      if(f.usesKgk&&!num(S.kgk)) return {f,v:null,why:'',needs:true};
+      return {f,v:f.f(x),why:x.stage.type!=='none'&&f.kind==='tmb'?'esta fórmula não ajusta gestação/lactação; prefira DRI 2023 ou IOM 2005':''}}):[];
+    const sel=rows.find(o=>o.f.id===S.open)||null;
     let tmb=null,get=null,ex=0;
-    if(sel?.v!=null){ if(sel.f.kind==='tmb'){tmb=sel.v; ex=exKcal(x); get=tmb*(num(S.fa)||1)+ex} else get=sel.v }
+    if(sel&&sel.v!=null){
+      if(sel.f.kind==='tmb'){tmb=sel.v; if(num(S.fa)){ex=exKcal(x); get=tmb*num(S.fa)+ex}}
+      else if(sel.f.usesPA){ if(S.pa!=null) get=sel.v }
+      else get=sel.v;
+    }
     const adj=S.adjMode==='pct'?(get||0)*(num(S.adj)||0)/100:(num(S.adj)||0);
     const target=get!=null?get+adj:null;
     const P=x.w?(num(S.pgk)||0)*x.w:null, G=x.w?(num(S.fgk)||0)*x.w:null;
@@ -149,12 +151,47 @@ async function energyCalc(p,base,viewOnly){
     return {x,ready,rows,sel,tmb,get,ex,adj,target,P,G,C};
   }
 
+  const kc=v=>`${fmt(v)} kcal`;
+  function panel(o,r){
+    const f=o.f, x=r.x;
+    let h=`<p class="meta" style="margin:0 0 12px">${esc(f.note)}</p>`;
+    if(o.why) h+=`<p class="risk" style="margin:0 0 12px">${o.why.charAt(0).toUpperCase()+o.why.slice(1)}.</p>`;
+    if(o.v==null&&!f.usesKgk) return h;
+    if(f.usesPA){
+      h+=`<div class="meta" style="margin-bottom:6px">Nível de atividade</div><div class="row" style="gap:6px">${PA_LBL.map((l,k)=>`<button type="button" class="otab" data-pa="${k}" aria-current="${S.pa===k}">${l}</button>`).join('')}</div>
+        <p class="meta" style="margin:8px 0 0">Inativo: só atividades do dia a dia. Pouco ativo: + 60–80 min de caminhada/dia. Ativo: + cerca de 2 h de atividade moderada/dia. Muito ativo: + treino intenso diário.</p>`;
+      h+=S.pa!=null?`<div class="fxres">Gasto energético total <b>${kc(r.get)}</b></div>`:`<p class="meta" style="margin:12px 0 0;color:var(--gold)">Escolha o nível de atividade para ver as calorias.</p>`;
+    } else if(f.usesKgk){
+      h+=`<div class="row"><label class="f" style="width:160px">kcal por kg<input data-s="kgk" inputmode="decimal" value="${S.kgk}" placeholder="ex.: 25"></label>
+        <div class="row" style="align-self:end;gap:6px">${[20,25,30,35].map(v=>`<button type="button" class="otab" data-kgk="${v}" aria-current="${num(S.kgk)===v}">${v}</button>`).join('')}</div></div>`;
+      h+=r.get!=null?`<div class="fxres">Gasto energético total <b>${kc(r.get)}</b> <span class="meta">(${S.kgk} × ${fmt(x.w,1)} kg)</span></div>`:'';
+    } else {
+      h+=`<div class="fxres" style="margin-top:0">Taxa metabólica basal <b>${kc(r.tmb)}</b></div>
+        <div class="meta" style="margin:12px 0 6px">Fator de atividade</div>
+        <div class="row" style="gap:6px">${FA_PRESETS.map(([v,l])=>`<button type="button" class="otab" data-fa="${v}" aria-current="${num(S.fa)===v}">${l} ${String(v).replace('.',',')}</button>`).join('')}
+         <input data-s="fa" inputmode="decimal" value="${S.fa??''}" placeholder="outro" style="width:80px;padding:4px 8px" aria-label="Fator de atividade"></div>`;
+      if(num(S.fa)){
+        h+=`<details ${S.ex.length?'open':''} style="margin-top:12px"><summary class="meta" style="cursor:pointer">Somar treinos (opcional)${S.ex.length?` · ${S.ex.length}`:''}</summary>
+         <p class="meta">Se for somar os treinos, use um fator que não inclua o exercício (1,2 a 1,4). Cada treino entra como gasto líquido: (MET − 1) × peso × horas, distribuído na semana.</p>
+         <table class="items"><thead><tr><th>Atividade</th><th>MET</th><th>Min</th><th>x/sem</th><th class="num">kcal/dia</th><th></th></tr></thead><tbody>
+         ${S.ex.map((e,k)=>`<tr><td><select data-ex="${k}" data-k="name">${METS.map(([n,m])=>`<option ${n===e.name?'selected':''} data-met="${m}">${n}</option>`).join('')}<option ${METS.some(([n])=>n===e.name)?'':'selected'}>Outra</option></select></td>
+           <td><input data-ex="${k}" data-k="met" inputmode="decimal" value="${e.met}" style="width:64px"></td><td><input data-ex="${k}" data-k="min" inputmode="numeric" value="${e.min}" style="width:64px"></td><td><input data-ex="${k}" data-k="days" inputmode="numeric" value="${e.days}" style="width:56px"></td>
+           <td class="num">${fmt(Math.max(0,e.met-1)*(x.w||0)*(e.min/60)*(e.days/7))}</td><td><button type="button" class="linkbtn danger" data-rmex="${k}">remover</button></td></tr>`).join('')}
+         </tbody></table><button type="button" class="linkbtn" id="addex" style="margin-top:8px">+ adicionar treino</button>
+         <p class="meta">MET: Compêndio de Atividades Físicas (Ainsworth et al., 2011).</p></details>`;
+        h+=`<div class="fxres">Gasto energético total <b>${kc(r.get)}</b> <span class="meta">(${fmt(r.tmb)} × ${String(num(S.fa)).replace('.',',')}${r.ex?` + treinos ${fmt(r.ex)}`:''})</span></div>`;
+      } else h+=`<p class="meta" style="margin:12px 0 0;color:var(--gold)">Escolha o fator de atividade para ver o gasto total.</p>`;
+    }
+    return h;
+  }
+
   function draw(){
     const r=compute(), x=r.x, bmi=x.w&&x.h?x.w/((x.h/100)**2):null;
     const groups=[...new Set(r.rows.map(o=>o.f.group))];
-    const selF=r.sel?.f;
+    const missing=[!S.sex&&'sexo',num(S.age)==null&&'idade',!num(S.w)&&'peso',!num(S.h)&&'altura'].filter(Boolean);
     view().innerHTML=`<span class="back" id="bk">← ${esc(p.full_name)}</span>
-    <h1>Gasto energético</h1><p class="sub">${viewOnly?'Cálculo salvo em '+new Date(base.assessed_on+'T12:00').toLocaleDateString('pt-BR')+'. Ajuste e salve como novo, se quiser.':'Preencha os dados, compare as fórmulas e escolha uma. O resultado vira a meta do plano.'}</p>
+    <h1>Gasto energético</h1><p class="sub">${viewOnly?'Cálculo salvo em '+new Date(base.assessed_on+'T12:00').toLocaleDateString('pt-BR')+'. Se mudar algo, salva como um cálculo novo.':'1. Dados do paciente · 2. Fórmula e nível de atividade · 3. Objetivo e macros'}</p>
+    <h2 style="margin-top:8px">Dados</h2>
     <div class="box"><div class="grid" style="grid-template-columns:repeat(4,1fr)">
       <label class="f">Sexo<select data-s="sex"><option value="">—</option><option value="F" ${S.sex==='F'?'selected':''}>Feminino</option><option value="M" ${S.sex==='M'?'selected':''}>Masculino</option></select></label>
       <label class="f">Idade (anos)<input data-s="age" inputmode="decimal" value="${S.age}" placeholder="ex.: 34 ou 0,5"></label>
@@ -162,77 +199,66 @@ async function energyCalc(p,base,viewOnly){
       <label class="f">Altura (cm)<input data-s="h" inputmode="decimal" value="${S.h}"></label>
       <label class="f">% de gordura<input data-s="bf" inputmode="decimal" value="${S.bf}" placeholder="opcional"></label>
       <label class="f">ou massa magra (kg)<input data-s="ffmIn" inputmode="decimal" value="${S.ffmIn}" placeholder="opcional" ${num(S.bf)!=null?'disabled':''}></label>
-      ${S.sex==='F'&&(num(S.age)??0)>=10?`<label class="f">Fase<select data-s="stage"><option value="none">—</option><option value="preg" ${S.stage==='preg'?'selected':''}>Gestante</option><option value="lact" ${S.stage==='lact'?'selected':''}>Lactante</option></select></label>`:'<span></span>'}
-      ${S.sex==='F'&&S.stage==='preg'?`<label class="f">Semanas de gestação<input data-s="weeks" inputmode="numeric" value="${S.weeks}"></label>`:S.sex==='F'&&S.stage==='lact'?`<label class="f">Pós-parto<select data-s="lactPhase"><option value="1">0 a 6 meses</option><option value="2" ${+S.lactPhase===2?'selected':''}>7 a 12 meses</option></select></label>`:'<span></span>'}
-      ${S.sex==='F'&&S.stage==='preg'?`<label class="f">Peso pré-gestacional (kg)<input data-s="wPre" inputmode="decimal" value="${S.wPre}"></label>`:''}
+      ${S.sex==='F'&&(num(S.age)??0)>=10?`<label class="f">Fase<select data-s="stage"><option value="none">—</option><option value="preg" ${S.stage==='preg'?'selected':''}>Gestante</option><option value="lact" ${S.stage==='lact'?'selected':''}>Lactante</option></select></label>`:''}
+      ${S.sex==='F'&&S.stage==='preg'?`<label class="f">Semanas de gestação<input data-s="weeks" inputmode="numeric" value="${S.weeks}"></label><label class="f">Peso pré-gestacional (kg)<input data-s="wPre" inputmode="decimal" value="${S.wPre}"></label>`:''}
+      ${S.sex==='F'&&S.stage==='lact'?`<label class="f">Pós-parto<select data-s="lactPhase"><option value="1">0 a 6 meses</option><option value="2" ${+S.lactPhase===2?'selected':''}>7 a 12 meses</option></select></label>`:''}
     </div>
-    <p class="meta" style="margin:10px 0 0">${bmi?`IMC ${fmt(bmi,1)} kg/m²`:''}${x.ffm?` · massa magra ${fmt(x.ffm,1)} kg`:''}${!p.birth_date&&!viewOnly?' · cadastre a data de nascimento do paciente para a idade vir preenchida':''}</p></div>
+    <p class="meta" style="margin:10px 0 0">${bmi?`IMC ${fmt(bmi,1)} kg/m²`:''}${x.ffm?` · massa magra ${fmt(x.ffm,1)} kg`:''}${!p.birth_date&&!viewOnly?`${bmi?' · ':''}Cadastre a data de nascimento do paciente para a idade vir preenchida.`:''}</p></div>
 
-    <h2>Fórmulas</h2>
-    ${!r.ready?`<div class="box" style="border-color:var(--gold);margin-bottom:12px"><b>Preencha ${[!S.sex&&'sexo',num(S.age)==null&&'idade',!num(S.w)&&'peso',!num(S.h)&&'altura'].filter(Boolean).join(', ')} para liberar as fórmulas.</b></div>`:''}
-    <div class="row meta" style="margin-bottom:8px">Nível de atividade (para as fórmulas de gasto total): ${PA_LBL.map((l,k)=>`<button class="otab" data-pa="${k}" aria-current="${S.pa===k}">${l}</button>`).join('')}</div>
-    <p class="meta" style="margin-top:0">Inativo: só atividades do dia a dia. Pouco ativo: + 60–80 min de caminhada/dia. Ativo: + cerca de 2 h de atividade moderada/dia. Muito ativo: + treino intenso diário.</p>
-    <table class="items"><thead><tr><th></th><th>Fórmula</th><th class="num">Resultado</th><th>Tipo</th></tr></thead><tbody>
-    ${groups.map(g=>`<tr><td colspan="4" style="color:var(--gold);font-weight:700;padding-top:16px">${g}</td></tr>`+r.rows.filter(o=>o.f.group===g).map(o=>`<tr class="fxrow${o.f.id===S.formula&&o.v!=null?' on':''}${o.v==null?' off':''}" data-fx="${o.f.id}" data-why="${esc(o.why)}">
-      <td style="width:28px"><input type="radio" name="fx" value="${o.f.id}" ${o.f.id===S.formula?'checked':''} ${o.v==null?'disabled':''} style="width:18px;height:18px;accent-color:#c9a45c" aria-label="Usar ${esc(o.f.name)}"></td>
-      <td><b>${esc(o.f.name)}</b>${o.f.usesKgk?` <input data-s="kgk" inputmode="decimal" value="${S.kgk}" style="width:64px;padding:3px 6px"> kcal/kg`:''}<div class="meta">${esc(o.f.note)}${o.why?` <span class="risk">· ${o.why}</span>`:''}</div></td>
-      <td class="num">${o.v!=null?fmt(o.v)+' kcal':'—'}</td><td class="meta">${o.f.kind==='tmb'?'TMB':'GET'}</td></tr>`).join('')).join('')}
-    </tbody></table>
+    <h2>Fórmula</h2>
+    ${!r.ready?`<div class="empty">Preencha ${missing.join(', ')} para ver as fórmulas.</div>`:
+    `<div class="fxlist">${groups.map(g=>`<div class="fxg">${g}</div>`+r.rows.filter(o=>o.f.group===g).map(o=>{const open=o.f.id===S.open;
+      const res=open&&r.get!=null?`<span class="fxk">${kc(r.get)}</span>`:`<span class="meta">${o.f.kind==='tmb'?'basal':'gasto total'}</span>`;
+      return `<div class="fx${open?' open':''}"><button type="button" class="fxh" data-fxh="${o.f.id}" aria-expanded="${open}"><span class="fxn">${esc(o.f.name)}</span>${res}<span class="chev" aria-hidden="true">${open?'−':'+'}</span></button>
+        ${open?`<div class="fxb">${panel(o,r)}</div>`:''}</div>`}).join('')).join('')}</div>`}
 
-    ${selF?.kind==='tmb'?`<h2>Fator de atividade e exercícios</h2>
-    <div class="box"><div class="row"><label class="f" style="width:140px">Fator de atividade<input data-s="fa" inputmode="decimal" value="${S.fa}"></label>
-      <div class="row" style="align-self:end">${FA_PRESETS.map(([v,l])=>`<button class="otab" data-fa="${v}" aria-current="${num(S.fa)===v}">${l} ${String(v).replace('.',',')}</button>`).join('')}</div></div>
-     <p class="meta">Se for somar os treinos abaixo, use um fator que não inclua o exercício (1,2 a 1,4). Os treinos entram como gasto líquido: (MET − 1) × peso × horas, distribuído na semana.</p>
-     <table class="items"><thead><tr><th>Atividade</th><th>MET</th><th>Min por sessão</th><th>Vezes/semana</th><th class="num">kcal/dia</th><th></th></tr></thead><tbody>
-     ${S.ex.map((e,k)=>`<tr><td><select data-ex="${k}" data-k="name">${METS.map(([n,m])=>`<option ${n===e.name?'selected':''} data-met="${m}">${n}</option>`).join('')}<option ${METS.some(([n])=>n===e.name)?'':'selected'}>Outra</option></select></td>
-       <td><input data-ex="${k}" data-k="met" inputmode="decimal" value="${e.met}" style="width:70px"></td><td><input data-ex="${k}" data-k="min" inputmode="numeric" value="${e.min}" style="width:80px"></td><td><input data-ex="${k}" data-k="days" inputmode="numeric" value="${e.days}" style="width:70px"></td>
-       <td class="num">${fmt(Math.max(0,e.met-1)*(x.w||0)*(e.min/60)*(e.days/7))}</td><td><button class="linkbtn danger" data-rmex="${k}">remover</button></td></tr>`).join('')}
-     </tbody></table><button class="linkbtn" id="addex" style="margin-top:8px">+ adicionar treino</button>
-     <p class="meta">MET: Compêndio de Atividades Físicas (Ainsworth et al., 2011). Para outra atividade, escolha "Outra" e informe o MET.</p></div>`:''}
-
-    <h2>Objetivo e macronutrientes</h2>
-    <div class="box"><div class="row"><div><div class="meta">Gasto energético total</div><div class="score" style="text-align:left">${r.get!=null?fmt(r.get):'—'}<small style="font-size:16px"> kcal</small></div>
-      ${r.tmb!=null?`<div class="meta">TMB ${fmt(r.tmb)} × ${String(num(S.fa)||1).replace('.',',')}${r.ex?` + treinos ${fmt(r.ex)}`:''}</div>`:''}</div>
+    ${r.get!=null?`<h2>Objetivo e macronutrientes</h2>
+    <div class="box"><div class="row"><div><div class="meta">Gasto energético total</div><div class="score" style="text-align:left">${fmt(r.get)}<small style="font-size:16px"> kcal</small></div><div class="meta">${esc(r.sel.f.name)}</div></div>
      <span class="spacer"></span>
-     <div class="row"><label class="f" style="width:130px">Ajuste<input data-s="adj" inputmode="decimal" value="${S.adj}" placeholder="ex.: -500"></label>
-      <label class="f" style="width:120px">em<select data-s="adjMode"><option value="kcal">kcal</option><option value="pct" ${S.adjMode==='pct'?'selected':''}>% do GET</option></select></label>
-      <div class="row" style="align-self:end"><button class="otab" data-adj="-20">Déficit 20%</button><button class="otab" data-adj="0">Manter</button><button class="otab" data-adj="10">Superávit 10%</button></div></div>
-     <div><div class="meta">Meta do plano</div><div class="score" style="text-align:left;color:var(--gold2)">${r.target!=null?fmt(r.target):'—'}<small style="font-size:16px"> kcal</small></div></div></div>
+     <div class="row"><label class="f" style="width:120px">Ajuste<input data-s="adj" inputmode="decimal" value="${S.adj}" placeholder="ex.: -500"></label>
+      <label class="f" style="width:110px">em<select data-s="adjMode"><option value="kcal">kcal</option><option value="pct" ${S.adjMode==='pct'?'selected':''}>% do GET</option></select></label>
+      <div class="row" style="align-self:end;gap:6px"><button type="button" class="otab" data-adj="-20">Déficit 20%</button><button type="button" class="otab" data-adj="0">Manter</button><button type="button" class="otab" data-adj="10">Superávit 10%</button></div></div>
+     <div><div class="meta">Meta do plano</div><div class="score" style="text-align:left;color:var(--gold2)">${fmt(r.target)}<small style="font-size:16px"> kcal</small></div></div></div>
      <div class="row" style="margin-top:14px"><label class="f" style="width:150px">Proteína (g/kg)<input data-s="pgk" inputmode="decimal" value="${S.pgk}"></label><label class="f" style="width:150px">Gordura (g/kg)<input data-s="fgk" inputmode="decimal" value="${S.fgk}"></label>
-      <div class="meta" style="align-self:end;flex:1">${r.target!=null&&r.P!=null?`Proteína ${fmt(r.P)} g (${fmt(r.P*4/r.target*100)}%) · Gordura ${fmt(r.G)} g (${fmt(r.G*9/r.target*100)}%) · Carboidrato ${fmt(r.C)} g (${fmt(r.C*4/r.target*100)}%, ${fmt(r.C/x.w,1)} g/kg)${r.C<0?' <span class="risk">· proteína + gordura passam da meta</span>':''}`:''}</div></div>
-     <label class="f" style="margin-top:12px">Observações<textarea data-s="notes" placeholder="Ex.: método escolhido por ser atleta com bioimpedância recente">${esc(S.notes)}</textarea></label>
+      <div class="meta" style="align-self:end;flex:1">Proteína ${fmt(r.P)} g (${fmt(r.P*4/r.target*100)}%) · Gordura ${fmt(r.G)} g (${fmt(r.G*9/r.target*100)}%) · Carboidrato ${fmt(r.C)} g (${fmt(r.C*4/r.target*100)}%, ${fmt(r.C/x.w,1)} g/kg)${r.C<0?' <span class="risk">· proteína + gordura passam da meta</span>':''}</div></div>
+     <label class="f" style="margin-top:12px">Observações<textarea data-s="notes" placeholder="Ex.: fórmula escolhida por ser atleta com bioimpedância recente">${esc(S.notes)}</textarea></label>
      <div class="row" style="margin-top:14px;justify-content:flex-end">
       ${plans.length?`<label class="f" style="width:auto">Aplicar no plano<select id="gplan"><option value="">— só salvar —</option>${plans.map((pl,k)=>`<option value="${pl.id}" ${k===0?'selected':''}>${esc(pl.name)}</option>`).join('')}</select></label>`:''}
-      <button class="btn gold" id="gsave" ${r.target==null?'disabled':''} style="align-self:end">${plans.length?'Salvar cálculo':'Salvar cálculo'}</button></div></div>`;
-    bind(r);
+      <button class="btn gold" id="gsave" style="align-self:end">Salvar cálculo</button></div></div>`:''}`;
+    bind();
   }
 
-  function bind(r){
+  function bind(){
     bk.onclick=()=>patientView(p.id);
-    const redraw=(el)=>{const id=el?.dataset?.s, pos=el?.selectionStart; draw(); if(id){const n=view().querySelector(`[data-s="${id}"]`); if(n){n.focus(); try{n.setSelectionRange(pos,pos)}catch{}}}};
-    view().querySelectorAll('[data-s]').forEach(el=>{const ev=el.tagName==='SELECT'?'onchange':'oninput';
-      el[ev]=()=>{S[el.dataset.s]=el.value; if(el.tagName==='SELECT'||['notes'].includes(el.dataset.s)){ if(el.dataset.s!=='notes') draw(); } else { clearTimeout(el._t); el._t=setTimeout(()=>redraw(el),350) } }});
-    view().querySelectorAll('tr.fxrow').forEach(tr=>tr.onclick=e=>{if(e.target.closest('input[data-s]'))return;
-      if(tr.classList.contains('off')){toast(tr.dataset.why?('Para usar esta fórmula, '+tr.dataset.why):'Preencha os dados');return}
-      S.formula=tr.dataset.fx;draw()});
+    const redraw=el=>{const id=el.dataset.s, pos=el.selectionStart; draw(); const n=view().querySelector(`[data-s="${id}"]`); if(n){n.focus(); try{n.setSelectionRange(pos,pos)}catch{}}};
+    view().querySelectorAll('[data-s]').forEach(el=>{
+      if(el.tagName==='SELECT') el.onchange=()=>{S[el.dataset.s]=el.value; draw()};
+      else if(el.dataset.s==='notes') el.oninput=()=>{S.notes=el.value};
+      else el.oninput=()=>{S[el.dataset.s]=el.value; clearTimeout(el._t); el._t=setTimeout(()=>redraw(el),400)}});
+    view().querySelectorAll('[data-fxh]').forEach(b=>b.onclick=()=>{const id=b.dataset.fxh;
+      if(S.open===id){S.open=null}else{S.open=id; S.pa=null; S.fa=null; S.ex=[]}
+      draw(); view().querySelector(`[data-fxh="${id}"]`)?.scrollIntoView({block:'nearest'})});
     view().querySelectorAll('[data-pa]').forEach(b=>b.onclick=()=>{S.pa=+b.dataset.pa;draw()});
     view().querySelectorAll('[data-fa]').forEach(b=>b.onclick=()=>{S.fa=+b.dataset.fa;draw()});
+    view().querySelectorAll('[data-kgk]').forEach(b=>b.onclick=()=>{S.kgk=+b.dataset.kgk;draw()});
     view().querySelectorAll('[data-adj]').forEach(b=>b.onclick=()=>{S.adjMode='pct';S.adj=+b.dataset.adj;draw()});
     const ax=document.getElementById('addex'); if(ax) ax.onclick=()=>{S.ex.push({name:METS[1][0],met:METS[1][1],min:60,days:4});draw()};
     view().querySelectorAll('[data-rmex]').forEach(b=>b.onclick=()=>{S.ex.splice(+b.dataset.rmex,1);draw()});
     view().querySelectorAll('[data-ex]').forEach(el=>{const k=+el.dataset.ex, f=el.dataset.k;
       if(el.tagName==='SELECT') el.onchange=()=>{S.ex[k].name=el.value; const m=el.selectedOptions[0].dataset.met; if(m) S.ex[k].met=+m; draw()};
-      else el.oninput=()=>{clearTimeout(el._t); el._t=setTimeout(()=>{S.ex[k][f]=+el.value.replace(',','.')||0; draw(); const n=view().querySelector(`[data-ex="${k}"][data-k="${f}"]`); n?.focus()},400)}});
-    gsave.onclick=async()=>{const r2=compute(), x=r2.x; if(r2.target==null) return;
+      else el.oninput=()=>{clearTimeout(el._t); el._t=setTimeout(()=>{S.ex[k][f]=+el.value.replace(',','.')||0; draw(); view().querySelector(`[data-ex="${k}"][data-k="${f}"]`)?.focus()},400)}});
+    const gs=document.getElementById('gsave'); if(gs) gs.onclick=async()=>{const r2=compute(), x=r2.x; if(r2.target==null) return; gs.disabled=true;
       const row={patient_id:p.id,assessed_on:S.on,sex:x.sex,age_years:R(x.age,2),weight_kg:x.w,height_cm:x.h,body_fat_pct:num(S.bf),ffm_kg:x.ffm?R(x.ffm,1):null,
         life_stage:x.stage.type==='none'?{}:{type:x.stage.type,weeks:x.stage.weeks||null,wPre:num(S.wPre),lactPhase:x.stage.lactPhase},
-        formula:S.formula,pa:r2.sel.f.kind==='get'&&r2.sel.f.usesPA?String(S.pa):null,pa_factor:r2.sel.f.kind==='tmb'?num(S.fa):null,
+        formula:r2.sel.f.id,pa:r2.sel.f.usesPA?String(S.pa):null,pa_factor:r2.sel.f.kind==='tmb'?num(S.fa):null,
         exercises:r2.sel.f.kind==='tmb'?S.ex:[],tmb:r2.tmb!=null?R(r2.tmb):null,get:R(r2.get),adjust_kcal:R(r2.adj),target_kcal:R(r2.target),
         protein_gkg:num(S.pgk),fat_gkg:num(S.fgk),target_protein:r2.P!=null?R(r2.P):null,target_carbs:r2.C!=null?R(r2.C):null,target_fat:r2.G!=null?R(r2.G):null,notes:S.notes||null};
-      await q(sb.from('energy_assessments').insert(row));
-      const pl=document.getElementById('gplan')?.value;
-      if(pl) await q(sb.from('meal_plans').update({target_kcal:row.target_kcal,target_protein:row.target_protein,target_carbs:row.target_carbs,target_fat:row.target_fat}).eq('id',pl));
-      toast(pl?'Cálculo salvo e metas aplicadas no plano':'Cálculo salvo'); patientView(p.id)};
+      try{
+        await q(sb.from('energy_assessments').insert(row));
+        const pl=document.getElementById('gplan')?.value;
+        if(pl) await q(sb.from('meal_plans').update({target_kcal:row.target_kcal,target_protein:row.target_protein,target_carbs:row.target_carbs,target_fat:row.target_fat}).eq('id',pl));
+        toast(pl?'Cálculo salvo e metas aplicadas no plano':'Cálculo salvo'); patientView(p.id);
+      }catch{gs.disabled=false}};
   }
   draw();
 }
