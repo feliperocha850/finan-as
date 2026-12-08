@@ -169,11 +169,12 @@ async function energyCalc(p,base,viewOnly){
     <p class="meta" style="margin:10px 0 0">${bmi?`IMC ${fmt(bmi,1)} kg/m²`:''}${x.ffm?` · massa magra ${fmt(x.ffm,1)} kg`:''}${!p.birth_date&&!viewOnly?' · cadastre a data de nascimento do paciente para a idade vir preenchida':''}</p></div>
 
     <h2>Fórmulas</h2>
+    ${!r.ready?`<div class="box" style="border-color:var(--gold);margin-bottom:12px"><b>Preencha ${[!S.sex&&'sexo',num(S.age)==null&&'idade',!num(S.w)&&'peso',!num(S.h)&&'altura'].filter(Boolean).join(', ')} para liberar as fórmulas.</b></div>`:''}
     <div class="row meta" style="margin-bottom:8px">Nível de atividade (para as fórmulas de gasto total): ${PA_LBL.map((l,k)=>`<button class="otab" data-pa="${k}" aria-current="${S.pa===k}">${l}</button>`).join('')}</div>
     <p class="meta" style="margin-top:0">Inativo: só atividades do dia a dia. Pouco ativo: + 60–80 min de caminhada/dia. Ativo: + cerca de 2 h de atividade moderada/dia. Muito ativo: + treino intenso diário.</p>
     <table class="items"><thead><tr><th></th><th>Fórmula</th><th class="num">Resultado</th><th>Tipo</th></tr></thead><tbody>
-    ${groups.map(g=>`<tr><td colspan="4" style="color:var(--gold);font-weight:700;padding-top:16px">${g}</td></tr>`+r.rows.filter(o=>o.f.group===g).map(o=>`<tr>
-      <td style="width:28px"><input type="radio" name="fx" value="${o.f.id}" ${o.f.id===S.formula?'checked':''} ${o.v==null?'disabled':''} style="width:auto" aria-label="Usar ${esc(o.f.name)}"></td>
+    ${groups.map(g=>`<tr><td colspan="4" style="color:var(--gold);font-weight:700;padding-top:16px">${g}</td></tr>`+r.rows.filter(o=>o.f.group===g).map(o=>`<tr class="fxrow${o.f.id===S.formula&&o.v!=null?' on':''}${o.v==null?' off':''}" data-fx="${o.f.id}" data-why="${esc(o.why)}">
+      <td style="width:28px"><input type="radio" name="fx" value="${o.f.id}" ${o.f.id===S.formula?'checked':''} ${o.v==null?'disabled':''} style="width:18px;height:18px;accent-color:#c9a45c" aria-label="Usar ${esc(o.f.name)}"></td>
       <td><b>${esc(o.f.name)}</b>${o.f.usesKgk?` <input data-s="kgk" inputmode="decimal" value="${S.kgk}" style="width:64px;padding:3px 6px"> kcal/kg`:''}<div class="meta">${esc(o.f.note)}${o.why?` <span class="risk">· ${o.why}</span>`:''}</div></td>
       <td class="num">${o.v!=null?fmt(o.v)+' kcal':'—'}</td><td class="meta">${o.f.kind==='tmb'?'TMB':'GET'}</td></tr>`).join('')).join('')}
     </tbody></table>
@@ -211,7 +212,9 @@ async function energyCalc(p,base,viewOnly){
     const redraw=(el)=>{const id=el?.dataset?.s, pos=el?.selectionStart; draw(); if(id){const n=view().querySelector(`[data-s="${id}"]`); if(n){n.focus(); try{n.setSelectionRange(pos,pos)}catch{}}}};
     view().querySelectorAll('[data-s]').forEach(el=>{const ev=el.tagName==='SELECT'?'onchange':'oninput';
       el[ev]=()=>{S[el.dataset.s]=el.value; if(el.tagName==='SELECT'||['notes'].includes(el.dataset.s)){ if(el.dataset.s!=='notes') draw(); } else { clearTimeout(el._t); el._t=setTimeout(()=>redraw(el),350) } }});
-    view().querySelectorAll('input[name=fx]').forEach(el=>el.onchange=()=>{S.formula=el.value;draw()});
+    view().querySelectorAll('tr.fxrow').forEach(tr=>tr.onclick=e=>{if(e.target.closest('input[data-s]'))return;
+      if(tr.classList.contains('off')){toast(tr.dataset.why?('Para usar esta fórmula, '+tr.dataset.why):'Preencha os dados');return}
+      S.formula=tr.dataset.fx;draw()});
     view().querySelectorAll('[data-pa]').forEach(b=>b.onclick=()=>{S.pa=+b.dataset.pa;draw()});
     view().querySelectorAll('[data-fa]').forEach(b=>b.onclick=()=>{S.fa=+b.dataset.fa;draw()});
     view().querySelectorAll('[data-adj]').forEach(b=>b.onclick=()=>{S.adjMode='pct';S.adj=+b.dataset.adj;draw()});
