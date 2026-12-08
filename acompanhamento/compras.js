@@ -18,7 +18,10 @@ function shoppingList(meals,days){
   const by=new Map();
   for(const m of meals){
     const opts=[...new Set((m.items||[]).map(i=>i.option_no||1))], n=opts.length||1;
-    for(const i of m.items||[]){
+    const flat=(m.items||[]).flatMap(i=>i.recipe&&i.recipe.ingredients?.length
+      ?i.recipe.ingredients.map(x=>({...x,option_no:i.option_no,grams:(+x.grams||0)*(+i.grams||0)/(+i.recipe.yield_g||1)}))
+      :[i]);
+    for(const i of flat){
       const k=i.food_id||i.food; const g=(+i.grams||0)*days/n;
       const cur=by.get(k)||{food:i.food,category:i.category,unit_g:i.unit_g?+i.unit_g:null,g:0,opt:false};
       cur.g+=g; if(n>1) cur.opt=true; by.set(k,cur);

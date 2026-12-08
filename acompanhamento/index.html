@@ -139,13 +139,13 @@ async function render(){
     sb.from('questionnaire_dispatches').select('id',{count:'exact',head:true}).eq('whatsapp_status','queued').in('status',['open','partial']),
     sb.from('v_review_queue').select('dispatch_id',{count:'exact',head:true})]);
   counts.hoje=(queued.count||0)+(review.count||0);
-  const tabs=[['hoje','Hoje'],['pacientes','Pacientes'],['ranking','Ranking'],['renovacoes','Renovações'],['questionarios','Questionários'],['cardapios','Cardápios'],['alimentos','Alimentos']];
+  const tabs=[['hoje','Hoje'],['pacientes','Pacientes'],['ranking','Ranking'],['renovacoes','Renovações'],['questionarios','Questionários'],['cardapios','Cardápios'],['receitas','Receitas'],['alimentos','Alimentos']];
   root.innerHTML=`<div class="layout"><aside><div class="brand">Felipe Rocha<small>Acompanhamento</small></div>
    ${tabs.map(([k,l])=>`<button class="tab" data-t="${k}" aria-current="${tab===k}">${l}${k==='hoje'&&counts.hoje?`<b>${counts.hoje}</b>`:''}</button>`).join('')}
    <button class="tab out" id="out">Sair</button></aside><main id="view"></main></div>`;
   root.querySelectorAll('.tab[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;render()});
   document.getElementById('out').onclick=async()=>{await sb.auth.signOut();loginView()};
-  ({hoje,pacientes,ranking,renovacoes,questionarios,cardapios,alimentos})[tab]();
+  ({hoje,pacientes,ranking,renovacoes,questionarios,cardapios,receitas,alimentos})[tab]();
 }
 const view=()=>document.getElementById('view');
 
@@ -400,6 +400,7 @@ function questionForm(qq,qn){
 <script src="fase2.js"></script>
 <script src="gasto.js"></script>
 <script src="antropo.js"></script>
+<script src="receitas.js"></script>
 <script>start();</script>
 </body>
 </html>

@@ -164,8 +164,9 @@ function bindEditor(){
     sec.querySelector('[data-mmenu]').onclick=()=>mealMenu(PE.meals.find(m=>m.id===mid));
     const add=sec.querySelector('.addfood');
     add.append(foodPicker(async f=>{const opt=+add.dataset.o;const pos=PE.items.filter(i=>i.meal_id===mid&&i.option_no===opt).length+1;
-      const g=f.kcal>250?30:100;
-      const ni=await q(sb.from('plan_items').insert({meal_id:mid,option_no:opt,position:pos,food_id:f.id,grams:g}).select('id').single());PE.opt[mid]=opt;
+      let g=f.kcal>250?30:100, por=null;
+      if(f.category==='Receitas'){const {data}=await sb.from('food_measures').select('id,grams').eq('food_id',f.id).eq('name','Porção').maybeSingle(); if(data){por=data;g=+data.grams}}
+      const ni=await q(sb.from('plan_items').insert({meal_id:mid,option_no:opt,position:pos,food_id:f.id,grams:g,measure_id:por?.id||null,measure_qty:por?1:null}).select('id').single());PE.opt[mid]=opt;
       await planEditor(pid); const it=PE.items.find(i=>i.id===ni.id); if(it) qtyDialog(it,'plan_items')},'Adicionar alimento nesta opção'));
   });
   view().querySelectorAll('[data-rmi]').forEach(b=>b.onclick=async()=>{await q(sb.from('plan_items').delete().eq('id',b.dataset.rmi));reload()});
@@ -301,8 +302,8 @@ async function cardapios(){
 
 // ---------- Aba Alimentos (próprios + medidas) ----------
 async function alimentos(){
-  const own=await q(sb.from('foods').select('*').not('owner_id','is',null).order('name'));
-  view().innerHTML=`<h1>Alimentos</h1><p class="sub">Duas tabelas já estão no sistema: TACO 4ª ed. (NEPA-UNICAMP, 597 alimentos) e IBGE POF 2008-2009 (1.971 alimentos e preparações, com medidas caseiras). Cadastre aqui os seus (whey, pastas, industrializados) com os valores do rótulo, por 100 g.</p>
+  const own=(await q(sb.from('foods').select('*').not('owner_id','is',null).order('name'))).filter(f=>f.category!=='Receitas');
+  view().innerHTML=`<h1>Alimentos</h1><p class="sub">Duas tabelas já estão no sistema: TACO 4ª ed. (NEPA-UNICAMP, 597 alimentos) e IBGE POF 2008-2009 (1.971 alimentos e preparações, com medidas caseiras). Cadastre aqui os seus (whey, pastas, industrializados) com os valores do rótulo, por 100 g. Receitas ficam na aba Receitas.</p>
   <div class="row"><button class="btn gold" id="nf">Cadastrar alimento</button></div>
   <h2>Seus alimentos</h2><div class="list">${own.length?own.map(f=>`<div class="item"><div><div class="name" data-f="${f.id}">${esc(f.name)}</div><div class="meta">${fmt(f.kcal)} kcal · P ${fmt(f.protein,1)} · C ${fmt(f.carbs,1)} · G ${fmt(f.fat,1)} por 100 g</div></div></div>`).join(''):'<div class="empty">Nenhum alimento próprio ainda.</div>'}</div>
   <h2>Consultar as tabelas</h2><div id="tq"></div><div id="tqr"></div>`;
@@ -330,10 +331,11 @@ function foodForm(f){
 }
 
 // ---------- Lista de compras (a partir do plano) ----------
-function shoppingDialog(days=7){
+async function shoppingDialog(days=7){
   const {plan,meals,items,measures}=PE;
+  const rec=PE._rec||(PE._rec=await recipeIngredientsFor([...new Set(items.filter(i=>i.foods?.category==='Receitas').map(i=>i.food_id))]));
   const unitG=fid=>{const m=measures.filter(x=>x.food_id===fid&&/^unidade/i.test(x.name)).sort((a,b)=>(b.name==='Unidade')-(a.name==='Unidade'))[0];return m?+m.grams:null};
-  const data=meals.map(m=>({items:items.filter(i=>i.meal_id===m.id).map(i=>({option_no:i.option_no,food_id:i.food_id,food:i.foods.name,category:i.foods.category,grams:i.grams,unit_g:unitG(i.food_id)}))}));
+  const data=meals.map(m=>({items:items.filter(i=>i.meal_id===m.id).map(i=>({option_no:i.option_no,food_id:i.food_id,food:i.foods.name,category:i.foods.category,grams:i.grams,unit_g:unitG(i.food_id),recipe:rec[i.food_id]||null}))}));
   const list=shoppingList(data,days);
   const pat=plan.patients;
   dlg.innerHTML=`<form method="dialog" class="grid"><div class="row"><h2 style="margin:0">Lista de compras</h2><span class="spacer"></span>
