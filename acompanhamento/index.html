@@ -112,7 +112,7 @@ function phone(s){let d=digits(s); if(d.length<=11) d='55'+d; return '+'+d}
 const checkinUrl=(token,id)=>new URL(`checkin.html?t=${token}&d=${id}`,location.href).href;
 function waLink(p,text){return `https://wa.me/${digits(p.whatsapp)}?text=${encodeURIComponent(text)}`}
 function preMsg(p,d){const first=p.full_name.split(' ')[0];
-  return `Oi, ${first}! Antes da nossa consulta, preciso conhecer melhor sua rotina, sua saúde e seus objetivos. Responda por aqui: ${checkinUrl(p.access_token,d.id)}\n\nLeva uns 15 minutos e dá para parar e continuar depois pelo mesmo link. Pode responder até ${dth(d.due_at)}.`}
+  return `Oi, ${first}! Para montar o seu planejamento, preciso conhecer melhor sua rotina, sua saúde e seus objetivos. Responda por aqui: ${checkinUrl(p.access_token,d.id)}\n\nLeva uns 15 minutos e dá para parar e continuar depois pelo mesmo link. Pode responder até ${dth(d.due_at)}.`}
 function checkinMsg(p,d){const first=p.full_name.split(' ')[0];
   return `Oi, ${first}! Seu check-in da semana está aqui: ${checkinUrl(p.access_token,d.id)}\n\nLeva uns 3 minutos. Você pode responder até ${dth(d.due_at)}.`}
 async function q(promise){const {data,error}=await promise; if(error){toast(error.message);throw error} return data}

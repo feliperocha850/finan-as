@@ -104,7 +104,7 @@ function welcome(){
   const first=data.questions.findIndex(q=>q.type!=='info'&&!answers[q.id]);
   const resume=first>0;
   shell(`<div class="body"><h1>Olá, ${esc(data.patient_first_name)}.</h1>
-   <p class="lead">${resume?`Você já começou ${PRE()?'este questionário':'este check-in'}. Suas respostas foram guardadas, é só continuar de onde parou.`:PRE()?'Antes da nossa consulta, quero conhecer sua rotina, sua saúde e seus objetivos. Leva uns 15 minutos e você pode parar e continuar depois pelo mesmo link.':`São ${data.questions.length} perguntas rápidas sobre a sua semana. Leva uns 3 minutos.`}</p>
+   <p class="lead">${resume?`Você já começou ${PRE()?'este questionário':'este check-in'}. Suas respostas foram guardadas, é só continuar de onde parou.`:PRE()?'Para montar o seu planejamento, quero conhecer sua rotina, sua saúde e seus objetivos. Leva uns 15 minutos e você pode parar e continuar depois pelo mesmo link.':`São ${data.questions.length} perguntas rápidas sobre a sua semana. Leva uns 3 minutos.`}</p>
    <p class="muted">Prazo: ${esc(fmtDue(data.due_at))}.</p>
    ${data.needs_consent?`<div class="consent">Suas respostas ficam guardadas com segurança e são vistas apenas pelo Felipe Rocha, para acompanhar e ajustar o seu plano. Você pode pedir a exclusão dos seus dados a qualquer momento.</div>
    <label class="check"><input type="checkbox" id="ok"> Concordo com o uso dos meus dados para o meu acompanhamento nutricional.</label>`:''}
@@ -185,7 +185,7 @@ async function finished(already){
   const head=`<header><span class="brand">Felipe Rocha Nutrição</span></header>`;
   const planLink=`<p style="margin-top:18px"><a href="paciente.html?t=${encodeURIComponent(token)}" style="color:var(--gold2);font-weight:700">Ver meu plano alimentar e metas</a></p>`;
   const top=`<div class="mark" aria-hidden="true">✓</div><h1>${PRE()?(already?'Este questionário já foi enviado.':`Respostas enviadas, ${esc(data.patient_first_name)}.`):(already?'Este check-in já foi enviado.':`Check-in enviado, ${esc(data.patient_first_name)}.`)}</h1>
-   <p class="lead">${PRE()?'Obrigado. Vou ler tudo com atenção antes da nossa consulta. Se tiver exames recentes, me mande pelo WhatsApp.':already?'O próximo chega pelo WhatsApp.':'Obrigado. O Felipe vai analisar suas respostas e, se precisar de algum ajuste no plano, ele te chama.'}</p>`;
+   <p class="lead">${PRE()?'Obrigado. Vou ler tudo com atenção para montar o seu planejamento. Se tiver exames recentes, me mande pelo WhatsApp.':already?'O próximo chega pelo WhatsApp.':'Obrigado. O Felipe vai analisar suas respostas e, se precisar de algum ajuste no plano, ele te chama.'}</p>`;
   if(!res?.show_score||res.score==null){app.innerHTML=head+`<div class="done">${top}${planLink}</div>`;return}
   app.innerHTML=head+`<div class="done">${top}
    <div class="result"><span class="big">${Math.round(res.score)}</span><span>de 100 pontos nesta semana</span></div>
