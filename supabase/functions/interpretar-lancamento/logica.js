@@ -109,3 +109,18 @@ export function limparResposta(textoJson, pedido) {
     parcelas,
   };
 }
+
+// O gateway do Supabase aceita a chave pública do app como se fosse login. Esta função confirma que o
+// cabeçalho Authorization é mesmo de um usuário logado, perguntando ao Auth do Supabase.
+export async function exigirUsuario(authorization, ambiente, http = fetch) {
+  if (typeof authorization !== 'string' || !/^Bearer\s+\S+/.test(authorization)) return false;
+  if (!ambiente || !ambiente.url || !ambiente.chave) return false;
+  try {
+    const r = await http(ambiente.url.replace(/\/+$/, '') + '/auth/v1/user', {
+      headers: { Authorization: authorization, apikey: ambiente.chave },
+    });
+    return r.ok === true;
+  } catch (_) {
+    return false;
+  }
+}

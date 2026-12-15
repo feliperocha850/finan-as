@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert';
-import { validarPedido, montarCorpoGemini, limparResposta } from '../supabase/functions/interpretar-lancamento/logica.js';
+import { validarPedido, montarCorpoGemini, limparResposta, exigirUsuario } from '../supabase/functions/interpretar-lancamento/logica.js';
 
 const pedido = {
   texto: 'gastei 45 no mercado ontem',
@@ -75,4 +75,34 @@ test('montarCorpoGemini leva frase, data e ids das categorias', () => {
   assert.ok(texto.includes('2026-12-15'));
   assert.ok(texto.includes('alimentacao') && texto.includes('outros'));
   assert.strictEqual(corpo.generationConfig.responseMimeType, 'application/json');
+});
+
+const amb = { url: 'https://exemplo.supabase.co', chave: 'chave-publica' };
+
+test('exigirUsuario recusa pedido sem cabeçalho Authorization, sem chamar a rede', async () => {
+  let chamadas = 0;
+  const http = async () => { chamadas++; return { ok: true }; };
+  assert.strictEqual(await exigirUsuario(null, amb, http), false);
+  assert.strictEqual(await exigirUsuario('', amb, http), false);
+  assert.strictEqual(chamadas, 0);
+});
+
+test('exigirUsuario aceita quando o Supabase confirma o usuário', async () => {
+  let pedido;
+  const http = async (url, opcoes) => { pedido = { url, opcoes }; return { ok: true }; };
+  assert.strictEqual(await exigirUsuario('Bearer abc.def.ghi', amb, http), true);
+  assert.strictEqual(pedido.url, 'https://exemplo.supabase.co/auth/v1/user');
+  assert.strictEqual(pedido.opcoes.headers.Authorization, 'Bearer abc.def.ghi');
+  assert.strictEqual(pedido.opcoes.headers.apikey, 'chave-publica');
+});
+
+test('exigirUsuario recusa chave pública usada como se fosse usuário', async () => {
+  const http = async () => ({ ok: false, status: 403 });
+  assert.strictEqual(await exigirUsuario('Bearer sb_publishable_xyz', amb, http), false);
+});
+
+test('exigirUsuario recusa quando a rede falha ou o ambiente está incompleto', async () => {
+  const cai = async () => { throw new Error('rede'); };
+  assert.strictEqual(await exigirUsuario('Bearer abc', amb, cai), false);
+  assert.strictEqual(await exigirUsuario('Bearer abc', { url: '', chave: '' }, async () => ({ ok: true })), false);
 });

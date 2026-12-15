@@ -1,6 +1,6 @@
 // Função do Supabase: lê uma frase de lançamento e devolve os campos, usando o Gemini (plano gratuito).
 // A chave fica no segredo GEMINI_API_KEY. O Supabase só deixa passar quem está logado (verify_jwt).
-import { limparResposta, montarCorpoGemini, validarPedido } from './logica.js';
+import { exigirUsuario, limparResposta, montarCorpoGemini, validarPedido } from './logica.js';
 
 const ORIGEM = 'https://feliperocha850.github.io';
 const MODELO_PADRAO = 'gemini-3.5-flash-lite';
@@ -22,6 +22,12 @@ function responder(status: number, corpo: unknown): Response {
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cabecalhos });
   if (req.method !== 'POST') return responder(405, { erro: 'metodo' });
+
+  const logado = await exigirUsuario(req.headers.get('Authorization'), {
+    url: Deno.env.get('SUPABASE_URL') ?? '',
+    chave: Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+  });
+  if (!logado) return responder(401, { erro: 'nao_autorizado' });
 
   let corpo: unknown = null;
   try { corpo = await req.json(); } catch (_) { /* cai na validação */ }
