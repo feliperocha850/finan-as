@@ -60,7 +60,7 @@ def enviar(pagina, texto):
 def caso_leitor_simples(browser, url):
     pagina, chamadas = abrir(browser, url)
     assert pagina.query_selector('#comando #dindin') is not None, 'o Dindin deve aparecer na caixa de comando'
-    assert 'Dindin' in pagina.inner_text('#comando')
+    assert 'Oi, eu sou o Dindin. Me conta o que recebeu ou gastou aqui.' in pagina.inner_text('#comando')
     enviar(pagina, 'gastei 45 no mercado')
     pagina.wait_for_selector('#form-lanc')
     assert 'Confirmar lançamento' in pagina.inner_text('#camada')
