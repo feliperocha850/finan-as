@@ -59,6 +59,8 @@ def enviar(pagina, texto):
 
 def caso_leitor_simples(browser, url):
     pagina, chamadas = abrir(browser, url)
+    assert pagina.query_selector('#comando #dindin') is not None, 'o Dindin deve aparecer na caixa de comando'
+    assert 'Dindin' in pagina.inner_text('#comando')
     enviar(pagina, 'gastei 45 no mercado')
     pagina.wait_for_selector('#form-lanc')
     assert 'Confirmar lançamento' in pagina.inner_text('#camada')
@@ -87,6 +89,7 @@ def caso_gemini(browser, url):
     assert pagina.input_value('#lf-valor') == '7,50'
     assert pagina.input_value('#lf-desc') == 'Pão'
     assert len(chamadas) == 1
+    assert 'pensando' not in (pagina.get_attribute('#comando', 'class') or ''), 'Dindin volta ao normal depois de responder'
     pagina.close()
 
 

@@ -101,7 +101,12 @@ h1, h2, h3, p { margin: 0; text-wrap: balance; }
   margin: 0 0 16px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--dourado-escuro);
   background: linear-gradient(180deg, var(--superficie-2), var(--superficie));
 }
-.comando-rotulo { display: block; margin-bottom: 8px; font-size: 13px; font-weight: 700; color: var(--dourado-claro); }
+.comando-cab { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+#dindin { width: 56px; height: 38px; flex: none; filter: drop-shadow(0 4px 8px rgba(63, 208, 138, 0.28)); }
+.comando.pensando #dindin { animation: dindin-pula 0.7s ease-in-out infinite; }
+@keyframes dindin-pula { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-4px) rotate(3deg); } }
+.comando-rotulo { display: block; font-size: 14px; font-weight: 600; color: var(--texto); line-height: 1.3; }
+.comando-rotulo strong { color: var(--positivo); font-family: var(--fonte-titulo); font-size: 16px; margin-right: 2px; }
 .comando-linha { display: flex; gap: 10px; }
 .comando-linha input {
   flex: 1; min-width: 0; background: #0a0a0a; border: 1px solid var(--linha); border-radius: 999px; padding: 10px 16px;
@@ -334,7 +339,27 @@ h1, h2, h3, p { margin: 0; text-wrap: balance; }
     </div>
   </header>
   <form id="comando" class="comando" autocomplete="off">
-    <label class="comando-rotulo" for="comando-texto">Lançar por frase</label>
+    <div class="comando-cab">
+      <svg id="dindin" viewBox="0 0 64 44" role="img" aria-label="Dindin, a notinha verde que lança seus gastos">
+        <defs>
+          <linearGradient id="dindin-verde" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#5BE3A0"/><stop offset="1" stop-color="#1F9D62"/>
+          </linearGradient>
+        </defs>
+        <rect x="2" y="4" width="60" height="36" rx="9" fill="url(#dindin-verde)" stroke="#146B43" stroke-width="2"/>
+        <rect x="6.5" y="8.5" width="51" height="27" rx="6" fill="none" stroke="#B8F5D4" stroke-width="1.2" stroke-dasharray="3 2.5" opacity="0.8"/>
+        <circle cx="11" cy="22" r="3.6" fill="#D4AF5A" stroke="#8C6F2C" stroke-width="1"/>
+        <circle cx="53" cy="22" r="3.6" fill="#D4AF5A" stroke="#8C6F2C" stroke-width="1"/>
+        <ellipse cx="25.5" cy="19" rx="2.6" ry="3.3" fill="#0B2E1D"/>
+        <ellipse cx="38.5" cy="19" rx="2.6" ry="3.3" fill="#0B2E1D"/>
+        <circle cx="26.4" cy="17.8" r="0.9" fill="#fff"/>
+        <circle cx="39.4" cy="17.8" r="0.9" fill="#fff"/>
+        <ellipse cx="20.5" cy="26" rx="3" ry="1.8" fill="#FF9AA8" opacity="0.55"/>
+        <ellipse cx="43.5" cy="26" rx="3" ry="1.8" fill="#FF9AA8" opacity="0.55"/>
+        <path d="M26 26.5 Q32 32.5 38 26.5" fill="none" stroke="#0B2E1D" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+      <label class="comando-rotulo" for="comando-texto"><strong>Dindin</strong> Me conta o que você gastou ou recebeu.</label>
+    </div>
     <div class="comando-linha">
       <input id="comando-texto" name="texto" type="text" maxlength="300" enterkeyhint="send" placeholder="Ex.: gastei 45 no mercado ontem no cartão">
       <button id="comando-enviar" class="botao-principal" type="submit">Lançar</button>
@@ -1747,7 +1772,8 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
     if (lido.completo) { abrirFormulario(undefined, lido.campos); return; }
     const botao = $('comando-enviar');
     botao.disabled = true;
-    botao.textContent = 'Entendendo…';
+    botao.textContent = 'Pensando…';
+    $('comando').classList.add('pensando');
     try {
       const campos = await perguntarAoGemini(texto, ctx);
       abrirFormulario(undefined, campos, F.parseValor(String(campos.valor || '')) ? undefined : 'Não achei o valor na frase, confira os campos.');
@@ -1756,6 +1782,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
     } finally {
       botao.disabled = false;
       botao.textContent = 'Lançar';
+      $('comando').classList.remove('pensando');
     }
   }
 
