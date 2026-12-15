@@ -90,6 +90,30 @@ def caso_gemini(browser, url):
     pagina.close()
 
 
+def caso_sem_leitor_simples(browser, url):
+    """Navegador que não carrega comando.js (ex.: Safari antigo): a frase vai direto ao Gemini."""
+    def rota(route):
+        campos = {'tipo': 'saida', 'valor': '45,00', 'categoriaId': 'alimentacao', 'forma': 'debito',
+                  'data': HOJE[0], 'descricao': 'Mercado', 'cartao': '', 'parcelas': 1}
+        route.fulfill(status=200, content_type='application/json', body=json.dumps({'campos': campos}),
+                      headers={'Access-Control-Allow-Origin': '*'})
+
+    pagina = browser.new_page()
+    pagina.set_default_timeout(T)
+    pagina.add_init_script('window.DADOS_DEMO = ' + json.dumps(DEMO) + ';')
+    pagina.route('**/comando.js', lambda r: r.abort())
+    chamadas = []
+    pagina.route(PADRAO_FUNCAO, lambda r: (chamadas.append(1), rota(r)))
+    pagina.goto(url)
+    pagina.wait_for_selector('#lista')
+    HOJE[0] = pagina.evaluate('window.MinhasFinancas.hoje()')
+    enviar(pagina, 'gastei 45 no mercado')
+    pagina.wait_for_selector('#form-lanc')
+    assert pagina.input_value('#lf-valor') == '45,00'
+    assert len(chamadas) == 1
+    pagina.close()
+
+
 def caso_falha(browser, url, rota):
     pagina, chamadas = abrir(browser, url, rota)
     enviar(pagina, 'comprei pão')
@@ -112,12 +136,13 @@ def main():
         browser = p.chromium.launch()
         caso_leitor_simples(browser, url)
         caso_gemini(browser, url)
+        caso_sem_leitor_simples(browser, url)
         caso_falha(browser, url, lambda r: r.fulfill(status=429, content_type='application/json',
                                                        body='{"erro":"limite"}',
                                                        headers={'Access-Control-Allow-Origin': '*'}))
         caso_falha(browser, url, None)
         browser.close()
-    print('ok: 4 casos de tela passaram')
+    print('ok: 5 casos de tela passaram')
 
 
 if __name__ == '__main__':

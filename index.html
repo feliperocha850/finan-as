@@ -1742,7 +1742,8 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
       categorias: estado.categorias.map((c) => ({ id: c.id, nome: c.nome })),
       cartoes: [...new Set(estado.lancamentos.map((x) => x.cartao).filter(Boolean))],
     };
-    const lido = window.Comando.interpretar(texto, ctx);
+    // Se o navegador não carregou o leitor simples (comando.js), a frase vai direto ao Gemini.
+    const lido = window.Comando ? window.Comando.interpretar(texto, ctx) : { completo: false, campos: {} };
     if (lido.completo) { abrirFormulario(undefined, lido.campos); return; }
     const botao = $('comando-enviar');
     botao.disabled = true;
