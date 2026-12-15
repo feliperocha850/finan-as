@@ -1,6 +1,6 @@
 // Guarda a página para abrir mesmo com internet ruim. Os dados nunca ficam aqui: vêm sempre do banco.
-const VERSAO = 'financas-1795122250881';
-const ARQUIVOS = ['./', './index.html', './manifest.webmanifest', './icone-192.png', './icone-512.png', './icone-180.png'];
+const VERSAO = 'financas-comando-1';
+const ARQUIVOS = ['./', './index.html', './comando.js', './manifest.webmanifest', './icone-192.png', './icone-512.png', './icone-180.png'];
 
 self.addEventListener('install', (ev) => {
   ev.waitUntil(caches.open(VERSAO).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));

@@ -96,6 +96,19 @@ h1, h2, h3, p { margin: 0; text-wrap: balance; }
   background: rgba(255, 93, 93, 0.1); border: 1px solid var(--negativo); color: #ffd3d3;
 }
 
+/* ---------- lançar por frase ---------- */
+.comando {
+  margin: 0 0 16px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--dourado-escuro);
+  background: linear-gradient(180deg, var(--superficie-2), var(--superficie));
+}
+.comando-rotulo { display: block; margin-bottom: 8px; font-size: 13px; font-weight: 700; color: var(--dourado-claro); }
+.comando-linha { display: flex; gap: 10px; }
+.comando-linha input {
+  flex: 1; min-width: 0; background: #0a0a0a; border: 1px solid var(--linha); border-radius: 999px; padding: 10px 16px;
+}
+.comando-linha input:focus { outline: 2px solid var(--dourado); outline-offset: 1px; }
+.comando-linha button:disabled { opacity: 0.6; cursor: wait; }
+
 /* ---------- grade ---------- */
 .principal { display: flex; flex-direction: column; gap: 18px; }
 .resumo { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
@@ -320,6 +333,13 @@ h1, h2, h3, p { margin: 0; text-wrap: balance; }
       <button id="btn-novo" class="botao-principal" type="button">Novo lançamento</button>
     </div>
   </header>
+  <form id="comando" class="comando" autocomplete="off">
+    <label class="comando-rotulo" for="comando-texto">Lançar por frase</label>
+    <div class="comando-linha">
+      <input id="comando-texto" name="texto" type="text" maxlength="300" enterkeyhint="send" placeholder="Ex.: gastei 45 no mercado ontem no cartão">
+      <button id="comando-enviar" class="botao-principal" type="submit">Lançar</button>
+    </div>
+  </form>
   <div id="aviso" class="aviso" role="alert" hidden></div>
   <main class="principal">
     <section id="resumo" class="resumo" aria-label="Resumo do mês"></section>
@@ -331,6 +351,7 @@ h1, h2, h3, p { margin: 0; text-wrap: balance; }
   </main>
 </div>
 <div id="camada"></div>
+<script src="comando.js"></script>
 <script>
 (function (raiz, fabrica) {
   if (typeof module === 'object' && module.exports) module.exports = fabrica();
@@ -1512,6 +1533,14 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
       if (Date.now() - ultimaLeitura > 30000) atualizar(true);
     });
     $('btn-novo').addEventListener('click', () => abrirFormulario());
+    $('comando').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const campo = $('comando-texto');
+      const texto = campo.value.trim();
+      if (!texto) return;
+      campo.value = '';
+      lancarPorComando(texto);
+    });
     $('btn-categorias').addEventListener('click', abrirCategorias);
     $('lista').addEventListener('click', (ev) => {
       const b = ev.target.closest('[data-lanc]');
@@ -1565,16 +1594,33 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
       (atual === val ? ' checked' : '') + '><span>' + rot + '</span></label>').join('') + '</div>';
   }
 
-  function htmlFormulario(l) {
-    const v = l || {
+  // Campos de texto vindos da caixa de comando viram os valores iniciais do formulário.
+  function valoresDoRascunho(r) {
+    const primeira = estado.categorias[0] ? estado.categorias[0].id : 'outros';
+    const forma = FORMAS.some((f) => f[0] === r.forma) ? r.forma : 'debito';
+    return {
+      tipo: r.tipo === 'entrada' ? 'entrada' : 'saida',
+      data: F.dataValida(r.data) ? r.data : hoje(),
+      descricao: String(r.descricao || ''),
+      valor: F.parseValor(String(r.valor || '')),
+      categoriaId: estado.categorias.some((c) => c.id === r.categoriaId) ? r.categoriaId : primeira,
+      forma,
+      cartao: forma === 'credito' ? String(r.cartao || '') : '',
+      parcelas: forma === 'credito' && Number(r.parcelas) >= 1 ? Number(r.parcelas) : 1,
+    };
+  }
+
+  function htmlFormulario(l, rascunho, avisoRascunho) {
+    const v = l || (rascunho ? valoresDoRascunho(rascunho) : {
       tipo: 'saida', data: hoje(), descricao: '', valor: null,
       categoriaId: estado.categorias[0] ? estado.categorias[0].id : 'outros', forma: 'debito', cartao: '', parcelas: 1,
-    };
+    });
     const valorTxt = v.valor ? (v.valor / 100).toFixed(2).replace('.', ',') : '';
     const cartoes = [...new Set(estado.lancamentos.map((x) => x.cartao).filter(Boolean))];
     const aviso = l && l.forma === 'credito' && l.parcelas > 1
       ? '<p class="ajuda ajuda-destaque">Compra em ' + l.parcelas + ' parcelas. Mudar algo aqui altera todas elas.</p>' : '';
-    return '<form id="form-lanc" novalidate>' + aviso +
+    const avisoCmd = avisoRascunho ? '<p class="ajuda ajuda-destaque">' + e(avisoRascunho) + '</p>' : '';
+    return '<form id="form-lanc" novalidate>' + avisoCmd + aviso +
       '<div class="campo"><span class="rotulo">Tipo</span>' + segmentado('tipo', [['saida', 'Saída'], ['entrada', 'Entrada']], v.tipo) + '</div>' +
       '<div class="linha2">' +
       '<div class="campo"><label class="rotulo" for="lf-valor">Valor</label><input id="lf-valor" name="valor" inputmode="decimal" placeholder="0,00" value="' + valorTxt + '" autocomplete="off"></div>' +
@@ -1593,13 +1639,15 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
       '<p id="erros-form" class="erros" role="alert" hidden></p>' +
       '<div class="modal-rodape">' + (l ? '<button type="button" id="btn-apagar" class="botao-perigo">Apagar</button>' : '') +
       '<span class="espaco"></span><button type="button" class="botao-sec" id="btn-cancelar">Cancelar</button>' +
-      '<button type="submit" class="botao-principal" id="btn-salvar">Salvar</button></div></form>';
+      '<button type="submit" class="botao-principal" id="btn-salvar">' + (rascunho && !l ? 'Confirmar' : 'Salvar') + '</button></div></form>';
   }
 
-  function abrirFormulario(id) {
+  // Com `rascunho` (campos da caixa de comando) abre "Confirmar lançamento", já preenchido; nada é salvo antes do clique.
+  function abrirFormulario(id, rascunho, avisoRascunho) {
     if (estado.semBanco) return;
     const l = id ? estado.lancamentos.find((x) => x.id === id) : null;
-    const modal = abrirModal(l ? 'Editar lançamento' : 'Novo lançamento', htmlFormulario(l));
+    const titulo = l ? 'Editar lançamento' : (rascunho ? 'Confirmar lançamento' : 'Novo lançamento');
+    const modal = abrirModal(titulo, htmlFormulario(l, rascunho, avisoRascunho));
     const form = modal.querySelector('#form-lanc');
     const erros = modal.querySelector('#erros-form');
 
@@ -1657,6 +1705,57 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
       fecharModal();
       renderizar();
     });
+  }
+
+  // ---------- lançar por frase ----------
+
+  async function perguntarAoGemini(texto, ctx) {
+    const cfg = window.CONFIG_NUVEM;
+    const cab = { 'Content-Type': 'application/json', apikey: cfg.chave };
+    if (estado.sessao) {
+      const t = await estado.sessao.token();
+      if (t) cab.Authorization = 'Bearer ' + t;
+    }
+    const controle = new AbortController();
+    const parar = setTimeout(() => controle.abort(), 12000);
+    try {
+      const r = await fetch(cfg.url.replace(/\/+$/, '') + '/functions/v1/interpretar-lancamento', {
+        method: 'POST', headers: cab, signal: controle.signal,
+        body: JSON.stringify({ texto, hoje: ctx.hoje, categorias: ctx.categorias, cartoes: ctx.cartoes }),
+      });
+      if (!r.ok) throw new Error('função respondeu ' + r.status);
+      const dados = await r.json();
+      if (!dados || !dados.campos) throw new Error('resposta vazia');
+      return dados.campos;
+    } finally {
+      clearTimeout(parar);
+    }
+  }
+
+  // Leitor simples primeiro (grátis, na página); se não tiver certeza, pergunta ao Gemini; se falhar, abre o formulário
+  // com o que o leitor simples entendeu. Em todos os casos o usuário confere e confirma antes de salvar.
+  async function lancarPorComando(texto) {
+    texto = String(texto || '').trim();
+    if (!texto || estado.semBanco) return;
+    const ctx = {
+      hoje: hoje(),
+      categorias: estado.categorias.map((c) => ({ id: c.id, nome: c.nome })),
+      cartoes: [...new Set(estado.lancamentos.map((x) => x.cartao).filter(Boolean))],
+    };
+    const lido = window.Comando.interpretar(texto, ctx);
+    if (lido.completo) { abrirFormulario(undefined, lido.campos); return; }
+    const botao = $('comando-enviar');
+    botao.disabled = true;
+    botao.textContent = 'Entendendo…';
+    try {
+      const campos = await perguntarAoGemini(texto, ctx);
+      abrirFormulario(undefined, campos, F.parseValor(String(campos.valor || '')) ? undefined : 'Não achei o valor na frase, confira os campos.');
+    } catch (err) {
+      abrirFormulario(undefined, lido.campos, 'Não consegui entender agora, confira os campos.');
+    } finally {
+      botao.disabled = false;
+      botao.textContent = 'Lançar';
+    }
   }
 
   function confirmarApagar(l) {
@@ -1826,6 +1925,8 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
     estado.semBanco = true;
     mostrarAviso(motivo + ' Nada que você lançar aqui será salvo.' + (window.CONFIG_NUVEM ? ' Confira a internet e abra a página de novo.' : ' Abra a página pelo link do Claude, com a sessão iniciada.'));
     $('btn-novo').disabled = true;
+    $('comando-texto').disabled = true;
+    $('comando-enviar').disabled = true;
     $('btn-categorias').disabled = true;
     $('btn-atualizar').hidden = true;
   }
@@ -1935,6 +2036,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
     const sair = $('btn-sair');
     sair.hidden = false;
     sair.addEventListener('click', () => { sessao.sair(); location.reload(); });
+    estado.sessao = sessao;
     return window.Nuvem.criarLojaSupabase(config, sessao);
   }
 
