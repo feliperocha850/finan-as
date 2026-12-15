@@ -1,5 +1,5 @@
 // Guarda a página para abrir mesmo com internet ruim. Os dados nunca ficam aqui: vêm sempre do banco.
-const VERSAO = 'financas-comando-1';
+const VERSAO = 'financas-layout-1';
 const ARQUIVOS = ['./', './index.html', './comando.js', './manifest.webmanifest', './icone-192.png', './icone-512.png', './icone-180.png'];
 
 self.addEventListener('install', (ev) => {

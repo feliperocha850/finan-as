@@ -53,7 +53,30 @@ button { cursor: pointer; }
 [hidden] { display: none !important; }
 h1, h2, h3, p { margin: 0; text-wrap: balance; }
 
-.app { max-width: 1180px; margin: 0 auto; padding: 20px 20px 48px; }
+.app { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; }
+.conteudo { min-width: 0; width: 100%; max-width: 1240px; margin: 0 auto; padding: 24px 28px 48px; }
+
+/* ---------- menu: barra lateral no computador, rodapé no celular ---------- */
+.menu {
+  position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 6px; padding: 22px 14px 18px;
+  background: linear-gradient(180deg, #0d0c09, #070707); border-right: 1px solid var(--linha);
+}
+.menu-marca { margin: 0 6px 20px; }
+.menu-item {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 14px; border-radius: 12px;
+  border: 1px solid transparent; background: transparent; color: var(--texto-suave); font-weight: 700; text-align: left;
+}
+.menu-item .ic { flex: none; }
+.menu-item:hover { color: var(--dourado-claro); background: var(--superficie-2); }
+.menu-item:disabled { opacity: 0.45; cursor: not-allowed; }
+.menu-novo {
+  justify-content: center; margin-bottom: 10px; padding: 12px 14px; color: #1a1405;
+  background: linear-gradient(145deg, var(--dourado-claro), var(--dourado) 60%, var(--dourado-escuro));
+  box-shadow: 0 6px 20px rgba(212, 175, 90, 0.22);
+}
+.menu-novo:hover { color: #1a1405; background: linear-gradient(145deg, var(--dourado-claro), var(--dourado) 60%, var(--dourado-escuro)); filter: brightness(1.07); }
+.menu-espaco { flex: 1; }
+header.topo .marca { display: none; }
 
 /* ---------- topo ---------- */
 .topo { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; padding-bottom: 20px; }
@@ -78,7 +101,6 @@ h1, h2, h3, p { margin: 0; text-wrap: balance; }
   color: var(--dourado-claro);
 }
 
-.acoes { display: flex; flex-wrap: wrap; gap: 10px; }
 .botao-principal, .botao-sec {
   border-radius: 999px; padding: 9px 18px; font-weight: 700; border: 1px solid transparent;
 }
@@ -134,13 +156,37 @@ h1, h2, h3, p { margin: 0; text-wrap: balance; }
 .cartao-titulo { font-family: var(--fonte-titulo); font-weight: 700; font-size: 19px; margin-bottom: 14px; }
 
 @media (max-width: 900px) {
+  .app { display: block; }
+  .conteudo { padding: 16px 16px calc(96px + env(safe-area-inset-bottom)); }
+  header.topo .marca { display: flex; }
+  .topo { padding-bottom: 14px; }
+  .menu {
+    position: fixed; top: auto; left: 0; right: 0; bottom: 0; height: auto; z-index: 20;
+    flex-direction: row; align-items: center; justify-content: space-around; gap: 2px;
+    padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); background: #0b0a07;
+    border-right: 0; border-top: 1px solid var(--linha);
+  }
+  .menu-marca, .menu-espaco { display: none; }
+  .menu-item {
+    flex: 1 1 0; min-width: 0; width: auto; flex-direction: column; justify-content: center; gap: 3px;
+    padding: 6px 2px; font-size: 11px; text-align: center; border-radius: 10px;
+  }
+  #btn-atualizar { order: 1; }
+  #btn-categorias { order: 2; }
+  .menu-novo {
+    order: 3; flex: 0 0 auto; width: 56px; height: 56px; margin: 0 6px; padding: 0; border-radius: 50%;
+    box-shadow: 0 6px 18px rgba(212, 175, 90, 0.4);
+  }
+  .menu-novo .ic { width: 26px; height: 26px; }
+  .menu-novo .rot { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  #btn-exportar { order: 4; }
+  #btn-sair { order: 5; }
+  body:has(input:focus, select:focus, textarea:focus) .menu { display: none; }
   .resumo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grade { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'saldo' 'categorias' 'lista'; }
 }
 @media (max-width: 480px) {
-  .app { padding: 16px; }
-  .acoes { width: 100%; }
-  .acoes .botao-principal { flex: 1 1 100%; order: -1; }
+  .conteudo { padding: 14px 12px calc(96px + env(safe-area-inset-bottom)); }
   .mes { width: 100%; justify-content: space-between; }
   .mes-atual { flex: 1; }
 }
